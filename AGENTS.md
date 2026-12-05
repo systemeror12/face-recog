@@ -2,7 +2,7 @@
 
 FaceRecog is a greenfield rewrite of legacy SeekU into a self-hosted Rust monolith (`axum`, `ort`, `sqlx`) serving a React + TypeScript SPA, backed by PostgreSQL + `pgvector` and Caddy LAN HTTPS in Docker Compose. See `docs/stack.md` and `docs/adr/` for the chosen layers and rationale.
 
-The repository holds planning docs only right now (no backend, frontend, or Compose code yet). Add source directories here as implementation lands.
+The Rust backend crate lives at the repository root (`src/`, `migrations/`, `tests/`), the React + TypeScript SPA lives in `web/`, and the container stack lives in `compose.yaml`.
 
 - Planning docs live at `GLOSSARY.md` and under `docs/` (indexed in `## Agent skills` below).
 - `legacy/` is a read-only git submodule of legacy SeekU kept strictly as historical evidence. Never edit it, and never build migrations from legacy SQL Server tables or `DataSet/` photos (`NFR-009`).
@@ -14,13 +14,27 @@ Worktree environment setup (run inside a linked worktree, also configured as the
 - `bash scripts/setup-worktree.sh`: creates or reuses a disposable per-worktree `pgvector/pgvector:0.8.7-pg18` Docker container on an isolated localhost port, enables `vector` in `facerecog_dev` and `facerecog_test`, writes worktree-local `DATABASE_URL`, `TEST_DATABASE_URL`, `APP_PORT`, and `WEB_PORT` into `.env`, and installs SPA dependencies when present.
 - `bash scripts/prune-worktree-envs.sh [--drop|--current|--all]`: lists or removes disposable worktree PostgreSQL containers after worktrees are deleted.
 
-No application build, test, or lint commands exist yet because scaffolding has not landed.
+Rust backend (repository root; tests need PostgreSQL + `pgvector` at `TEST_DATABASE_URL` from the environment or `.env`, and create and drop a throwaway database per test):
 
-When scaffolding lands, record the exact CI-verified commands here for:
+- `cargo fmt --all -- --check`: checks formatting.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`: lints with warnings as errors.
+- `cargo test --workspace --locked`: runs unit and integration tests.
+- `cargo run -- migrate`: applies pending `sqlx` migrations from `migrations/` to `DATABASE_URL` and exits.
+- `cargo run` (or `cargo run -- serve`): applies migrations, then serves `/health`, `/healthz`, `/api/*`, and the built SPA from `WEB_DIST_DIR` (default `web/dist`) on `BIND_ADDR`.
+- `facerecog models download` (ONNX weight setup) lands with `T10`.
 
-- Rust backend: formatting, linting, tests, and `facerecog models download` (ONNX weight setup).
-- React + TypeScript SPA: lint, typecheck, build, and tests.
-- Container stack: Docker Compose up/down (Rancher Desktop or Podman Desktop on Windows 11; Docker Engine on Linux/macOS).
+React + TypeScript SPA (run inside `web/`, `pnpm` version pinned by `packageManager`):
+
+- `pnpm install --frozen-lockfile`: installs dependencies.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`: CI checks. The build writes `web/dist`.
+- `pnpm dev`: serves the SPA on `WEB_PORT` and proxies `/api` and `/health` to the backend on `APP_PORT`.
+
+Container stack (Rancher Desktop or Podman Desktop on Windows 11; Docker Engine on Linux/macOS):
+
+- `docker compose --env-file .env.example -f compose.yaml config --quiet`: validates the Compose file (CI).
+- `cp .env.example .env`, set `POSTGRES_PASSWORD`, then `docker compose up -d --build`: builds the `facerecog` image and starts it with PostgreSQL + `pgvector`. The server applies migrations on startup.
+- `docker compose down` stops the stack. Add `-v` to also delete the database volume.
+- In a linked worktree, the disposable container already binds `POSTGRES_PORT`. Run the full stack with a separate env file and project name, for example `docker compose -p facerecog-check --env-file <file> up -d --build`, with different `POSTGRES_PORT` and `APP_PORT` values.
 
 ## Scope and Checks
 

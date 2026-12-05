@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+/* Design tokens from the FR-1 UI direction (light and dark). */
+:root {
+  --fr-canvas: #f6f7f9;
+  --fr-surface: #ffffff;
+  --fr-line: #e3e6eb;
+  --fr-ink: #15181e;
+  --fr-muted: #5f6672;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fr-canvas: #0e1013;
+    --fr-surface: #16191e;
+    --fr-line: #2a2f37;
+    --fr-ink: #e8eaed;
+    --fr-muted: #9aa1ac;
+  }
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-canvas: var(--fr-canvas);
+  --color-surface: var(--fr-surface);
+  --color-line: var(--fr-line);
+  --color-ink: var(--fr-ink);
+  --color-muted: var(--fr-muted);
+  --color-action: #2856c8;
+  --color-running: #14805e;
+  --color-pending: #a35b00;
+  --color-blocked: #c0352b;
+}
+
+body {
+  background-color: var(--fr-canvas);
+  color: var(--fr-ink);
+}

@@ -1,0 +1,13 @@
+//! FaceRecog: self-hosted campus attendance monitoring.
+//!
+//! A single `axum` + `sqlx` monolith backed by PostgreSQL + `pgvector` that
+//! serves the built React SPA (ADR 0001, ADR 0002).
+
+pub mod app;
+pub mod config;
+pub mod db;
+pub mod error;
+
+pub use app::{AppState, router};
+pub use config::Config;
+pub use error::{AppError, AppResult};

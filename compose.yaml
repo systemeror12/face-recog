@@ -1,0 +1,47 @@
+# FaceRecog stack: the Rust monolith plus PostgreSQL 18 + pgvector.
+# Works with Docker Engine, Rancher Desktop, or Podman Desktop (ADR 0004).
+#
+#   cp .env.example .env    # then set POSTGRES_PASSWORD
+#   docker compose up -d --build
+#
+# The facerecog service applies sqlx migrations on startup.
+# Caddy LAN HTTPS joins this file in a later ticket.
+name: facerecog
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.7-pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-facerecog}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-facerecog}
+    volumes:
+      # PostgreSQL 18 images keep data under /var/lib/postgresql/18/docker.
+      - pgdata:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  facerecog:
+    build: .
+    image: ${FACERECOG_IMAGE:-facerecog:local}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-facerecog}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-facerecog}
+      BIND_ADDR: 0.0.0.0:8080
+      RUN_MIGRATIONS: "true"
+      RUST_LOG: ${RUST_LOG:-facerecog=info,tower_http=info}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+
+volumes:
+  pgdata:

@@ -1,3 +1,23 @@
+# Local environment (secrets, worktree ports). Only the example is tracked.
 .env
 .env.*
 !.env.example
+
+# Rust build output
+/target/
+
+# SPA dependencies and build output
+web/node_modules/
+web/dist/
+web/coverage/
+*.tsbuildinfo
+
+# ONNX model weights are downloaded at setup time, never committed (ADR 0003)
+/models/
+*.onnx
+*.onnx.data
+
+# Legacy artifacts that must never enter Git
+*.pickle
+*.pkl
+*.bacpac
