@@ -1,0 +1,489 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  repo-guardrails:
+    name: Repo guardrails
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      has_rust: ${{ steps.detect.outputs.has_rust }}
+      rust_dir: ${{ steps.detect.outputs.rust_dir }}
+      has_web: ${{ steps.detect.outputs.has_web }}
+      web_dir: ${{ steps.detect.outputs.web_dir }}
+      web_pm: ${{ steps.detect.outputs.web_pm }}
+      web_lockfile: ${{ steps.detect.outputs.web_lockfile }}
+      web_pnpm_in_pkg: ${{ steps.detect.outputs.web_pnpm_in_pkg }}
+      has_compose: ${{ steps.detect.outputs.has_compose }}
+      compose_file: ${{ steps.detect.outputs.compose_file }}
+      has_dockerfile: ${{ steps.detect.outputs.has_dockerfile }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Verify legacy/ submodule is untouched
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          RANGE=""
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
+            RANGE="${PR_BASE_SHA}...${HEAD_SHA}"
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE_SHA" ] && [ "$PUSH_BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            RANGE="${PUSH_BEFORE_SHA}...${HEAD_SHA}"
+          fi
+
+          if [ -n "$RANGE" ]; then
+            CHANGED_LEGACY="$(git diff --name-only "$RANGE" -- legacy || true)"
+            if [ -n "$CHANGED_LEGACY" ]; then
+              echo "::error::legacy/ is read-only historical evidence (NFR-009) and must not be modified:"
+              echo "$CHANGED_LEGACY"
+              exit 1
+            fi
+          fi
+          echo "legacy/ is untouched."
+
+      - name: Check for forbidden tracked files
+        run: |
+          set -euo pipefail
+          FORBIDDEN="$(git ls-files | grep -E '(^|/)\.env($|\.)|\.(onnx|onnx\.data|pickle|pkl|bacpac)$' | grep -vE '(^|/)\.env\.example$' || true)"
+          if [ -n "$FORBIDDEN" ]; then
+            echo "::error::Forbidden files tracked in Git (keep secrets, ONNX weights per ADR 0003, and legacy artifacts out of Git):"
+            echo "$FORBIDDEN"
+            exit 1
+          fi
+          echo "No forbidden files tracked."
+
+      - name: Verify relative Markdown links
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import re
+          import subprocess
+          import sys
+
+          tracked = subprocess.check_output(["git", "ls-files", "*.md"], text=True).splitlines()
+          link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+          fence_re = re.compile(r"^(`{3,}|~{3,})")
+          inline_code_re = re.compile(r"`[^`]*`")
+          errors = []
+
+          for rel_path in tracked:
+              p = pathlib.Path(rel_path)
+              if p.parts and p.parts[0] in {"legacy", "node_modules", "target"}:
+                  continue
+              if not p.is_file():
+                  continue
+              in_fence = False
+              fence_char = ""
+              fence_len = 0
+              for lineno, line in enumerate(p.read_text(encoding="utf-8").splitlines(), start=1):
+                  stripped = line.lstrip()
+                  m_fence = fence_re.match(stripped)
+                  if m_fence:
+                      token = m_fence.group(1)
+                      if not in_fence:
+                          in_fence = True
+                          fence_char = token[0]
+                          fence_len = len(token)
+                      elif token[0] == fence_char and len(token) >= fence_len:
+                          in_fence = False
+                      continue
+                  if in_fence:
+                      continue
+
+                  cleaned = inline_code_re.sub("", line)
+                  for match in link_re.finditer(cleaned):
+                      raw_target = match.group(1).strip()
+                      if not raw_target or raw_target.startswith(("http://", "https://", "mailto:", "#")):
+                          continue
+                      target = raw_target.split()[0].strip("<>")
+                      path_part = target.split("#", 1)[0]
+                      if not path_part:
+                          continue
+                      resolved = (p.parent / path_part).resolve()
+                      repo_root = pathlib.Path.cwd().resolve()
+                      try:
+                          rel_resolved = resolved.relative_to(repo_root)
+                      except ValueError:
+                          errors.append(f"{rel_path}:{lineno}: link escapes repo root -> {raw_target}")
+                          continue
+                      if rel_resolved.parts and rel_resolved.parts[0] == "legacy":
+                          continue
+                      if not resolved.exists():
+                          errors.append(f"{rel_path}:{lineno}: broken relative link -> {raw_target}")
+
+          if errors:
+              for err in errors:
+                  print(f"::error::{err}")
+              sys.exit(1)
+
+          print(f"Verified relative Markdown links across {len(tracked)} tracked Markdown files.")
+          PY
+
+      - name: Detect repository components
+        id: detect
+        run: |
+          set -euo pipefail
+
+          HAS_RUST="false"
+          RUST_DIR=""
+          if [ -f "Cargo.toml" ]; then
+            HAS_RUST="true"
+            RUST_DIR="."
+          elif [ -f "backend/Cargo.toml" ]; then
+            HAS_RUST="true"
+            RUST_DIR="backend"
+          fi
+
+          HAS_WEB="false"
+          WEB_DIR=""
+          WEB_PM=""
+          WEB_LOCKFILE=""
+          WEB_PNPM_IN_PKG="false"
+          for candidate in web frontend; do
+            if [ -f "${candidate}/package.json" ]; then
+              HAS_WEB="true"
+              WEB_DIR="$candidate"
+              break
+            fi
+          done
+
+          if [ "$HAS_WEB" = "true" ]; then
+            if [ -f "${WEB_DIR}/pnpm-lock.yaml" ]; then
+              WEB_PM="pnpm"
+              WEB_LOCKFILE="${WEB_DIR}/pnpm-lock.yaml"
+            elif [ -f "${WEB_DIR}/yarn.lock" ]; then
+              WEB_PM="yarn"
+              WEB_LOCKFILE="${WEB_DIR}/yarn.lock"
+            elif [ -f "${WEB_DIR}/package-lock.json" ]; then
+              WEB_PM="npm"
+              WEB_LOCKFILE="${WEB_DIR}/package-lock.json"
+            else
+              WEB_PM="$(python3 -c '
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          pm = str(data.get("packageManager", ""))
+          dev_pm = str((data.get("devEngines") or {}).get("packageManager", {}).get("name", ""))
+          if pm.startswith("pnpm@") or dev_pm == "pnpm":
+              print("pnpm")
+          elif pm.startswith("yarn@") or dev_pm == "yarn":
+              print("yarn")
+          else:
+              print("npm")
+          ' "${WEB_DIR}/package.json")"
+            fi
+
+            if [ "$WEB_PM" = "pnpm" ]; then
+              WEB_PNPM_IN_PKG="$(python3 -c '
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          pm = str(data.get("packageManager", ""))
+          dev_pm = (data.get("devEngines") or {}).get("packageManager") or {}
+          has_spec = pm.startswith("pnpm@") or (dev_pm.get("name") == "pnpm" and bool(dev_pm.get("version")))
+          print("true" if has_spec else "false")
+          ' "${WEB_DIR}/package.json")"
+            fi
+          fi
+
+          HAS_COMPOSE="false"
+          COMPOSE_FILE=""
+          for candidate in compose.yaml compose.yml docker-compose.yaml docker-compose.yml; do
+            if [ -f "$candidate" ]; then
+              HAS_COMPOSE="true"
+              COMPOSE_FILE="$candidate"
+              break
+            fi
+          done
+
+          HAS_DOCKERFILE="false"
+          if [ -f "Dockerfile" ]; then
+            HAS_DOCKERFILE="true"
+          fi
+
+          {
+            echo "has_rust=${HAS_RUST}"
+            echo "rust_dir=${RUST_DIR}"
+            echo "has_web=${HAS_WEB}"
+            echo "web_dir=${WEB_DIR}"
+            echo "web_pm=${WEB_PM}"
+            echo "web_lockfile=${WEB_LOCKFILE}"
+            echo "web_pnpm_in_pkg=${WEB_PNPM_IN_PKG}"
+            echo "has_compose=${HAS_COMPOSE}"
+            echo "compose_file=${COMPOSE_FILE}"
+            echo "has_dockerfile=${HAS_DOCKERFILE}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Detected components: rust=${HAS_RUST} (${RUST_DIR:-none}), web=${HAS_WEB} (${WEB_DIR:-none}, pm=${WEB_PM:-none}), compose=${HAS_COMPOSE} (${COMPOSE_FILE:-none}), dockerfile=${HAS_DOCKERFILE}"
+
+  rust:
+    name: Rust (fmt, clippy, test)
+    needs: repo-guardrails
+    if: needs.repo-guardrails.outputs.has_rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: facerecog_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d facerecog_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: "1"
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/facerecog_test
+      TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/facerecog_test
+    defaults:
+      run:
+        working-directory: ${{ needs.repo-guardrails.outputs.rust_dir }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo dependencies and build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ needs.repo-guardrails.outputs.rust_dir }} -> target
+
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: |
+          set -euo pipefail
+          if [ -d ".sqlx" ]; then
+            export SQLX_OFFLINE=true
+          fi
+          LOCKED_FLAG=""
+          if [ -f "Cargo.lock" ]; then
+            LOCKED_FLAG="--locked"
+          fi
+          cargo clippy --workspace --all-targets $LOCKED_FLAG -- -D warnings
+
+      - name: Run Rust tests against PostgreSQL + pgvector
+        run: |
+          set -euo pipefail
+          LOCKED_FLAG=""
+          if [ -f "Cargo.lock" ]; then
+            LOCKED_FLAG="--locked"
+          fi
+          cargo test --workspace $LOCKED_FLAG
+
+  web:
+    name: Web SPA (lint, typecheck, test, build)
+    needs: repo-guardrails
+    if: needs.repo-guardrails.outputs.has_web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CI: "true"
+    defaults:
+      run:
+        working-directory: ${{ needs.repo-guardrails.outputs.web_dir }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm (from package.json)
+        if: needs.repo-guardrails.outputs.web_pm == 'pnpm' && needs.repo-guardrails.outputs.web_pnpm_in_pkg == 'true'
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ${{ needs.repo-guardrails.outputs.web_dir }}/package.json
+
+      - name: Set up pnpm (latest)
+        if: needs.repo-guardrails.outputs.web_pm == 'pnpm' && needs.repo-guardrails.outputs.web_pnpm_in_pkg != 'true'
+        uses: pnpm/action-setup@v6
+        with:
+          version: latest
+
+      - name: Set up Node.js 26 (with cache)
+        if: needs.repo-guardrails.outputs.web_lockfile != ''
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: ${{ needs.repo-guardrails.outputs.web_pm }}
+          cache-dependency-path: ${{ needs.repo-guardrails.outputs.web_lockfile }}
+
+      - name: Set up Node.js 26
+        if: needs.repo-guardrails.outputs.web_lockfile == ''
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+
+      - name: Install dependencies
+        env:
+          WEB_PM: ${{ needs.repo-guardrails.outputs.web_pm }}
+          WEB_LOCKFILE: ${{ needs.repo-guardrails.outputs.web_lockfile }}
+        run: |
+          set -euo pipefail
+          case "$WEB_PM" in
+            pnpm)
+              if [ -n "$WEB_LOCKFILE" ]; then
+                pnpm install --frozen-lockfile
+              else
+                pnpm install
+              fi
+              ;;
+            yarn)
+              if [ -n "$WEB_LOCKFILE" ]; then
+                yarn install --immutable
+              else
+                yarn install
+              fi
+              ;;
+            *)
+              if [ -n "$WEB_LOCKFILE" ]; then
+                npm ci
+              else
+                npm install
+              fi
+              ;;
+          esac
+
+      - name: Lint, typecheck, test, and build SPA
+        env:
+          WEB_PM: ${{ needs.repo-guardrails.outputs.web_pm }}
+        run: |
+          set -euo pipefail
+          has_script() {
+            node -e 'const fs = require("node:fs"); const pkg = JSON.parse(fs.readFileSync("./package.json", "utf8")); process.exit(pkg.scripts && pkg.scripts[process.argv[1]] ? 0 : 1);' "$1"
+          }
+          run_script() {
+            case "$WEB_PM" in
+              pnpm) pnpm run "$1" ;;
+              yarn) yarn run "$1" ;;
+              *) npm run "$1" ;;
+            esac
+          }
+
+          if has_script lint; then
+            echo "Running lint..."
+            run_script lint
+          else
+            echo "::notice::No lint script defined in package.json yet."
+          fi
+
+          if has_script typecheck; then
+            echo "Running typecheck..."
+            run_script typecheck
+          elif [ -f tsconfig.json ]; then
+            echo "Running tsc --noEmit..."
+            case "$WEB_PM" in
+              pnpm) pnpm exec tsc --noEmit ;;
+              yarn) yarn tsc --noEmit ;;
+              *) npx --no-install tsc --noEmit ;;
+            esac
+          fi
+
+          if has_script test; then
+            echo "Running tests..."
+            run_script test
+          else
+            echo "::notice::No test script defined in package.json yet."
+          fi
+
+          echo "Running production build..."
+          run_script build
+
+  container:
+    name: Container (Compose & Docker build)
+    needs: repo-guardrails
+    if: needs.repo-guardrails.outputs.has_compose == 'true' || needs.repo-guardrails.outputs.has_dockerfile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Validate Docker Compose config
+        if: needs.repo-guardrails.outputs.has_compose == 'true'
+        env:
+          COMPOSE_FILE: ${{ needs.repo-guardrails.outputs.compose_file }}
+        run: |
+          set -euo pipefail
+          if [ -f ".env.example" ]; then
+            docker compose --env-file .env.example -f "$COMPOSE_FILE" config --quiet
+          else
+            docker compose -f "$COMPOSE_FILE" config --quiet
+          fi
+          echo "Validated ${COMPOSE_FILE}."
+
+      - name: Set up Docker Buildx
+        if: needs.repo-guardrails.outputs.has_dockerfile == 'true'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build container image (verify only)
+        if: needs.repo-guardrails.outputs.has_dockerfile == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha
+          cache-to: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'type=gha,mode=max' || '' }}
+
+  ci:
+    name: CI Gate
+    needs: [repo-guardrails, rust, web, container]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check all CI job results
+        env:
+          GUARDRAILS_RESULT: ${{ needs.repo-guardrails.result }}
+          RUST_RESULT: ${{ needs.rust.result }}
+          WEB_RESULT: ${{ needs.web.result }}
+          CONTAINER_RESULT: ${{ needs.container.result }}
+        run: |
+          set -euo pipefail
+          echo "repo-guardrails: ${GUARDRAILS_RESULT}"
+          echo "rust: ${RUST_RESULT}"
+          echo "web: ${WEB_RESULT}"
+          echo "container: ${CONTAINER_RESULT}"
+
+          if [ "$GUARDRAILS_RESULT" != "success" ]; then
+            echo "::error::repo-guardrails did not succeed (${GUARDRAILS_RESULT})."
+            exit 1
+          fi
+
+          for name_res in "rust:${RUST_RESULT}" "web:${WEB_RESULT}" "container:${CONTAINER_RESULT}"; do
+            name="${name_res%%:*}"
+            res="${name_res##*:}"
+            if [ "$res" != "success" ] && [ "$res" != "skipped" ]; then
+              echo "::error::Job '${name}' did not succeed (${res})."
+              exit 1
+            fi
+          done
+          echo "All applicable CI checks passed."
