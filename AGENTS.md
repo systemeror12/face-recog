@@ -1,3 +1,62 @@
+## Project Map
+
+FaceRecog is a greenfield rewrite of legacy SeekU into a self-hosted Rust monolith (`axum`, `ort`, `sqlx`) serving a React + TypeScript SPA, backed by PostgreSQL + `pgvector` and Caddy LAN HTTPS in Docker Compose. See `docs/stack.md` and `docs/adr/` for the chosen layers and rationale.
+
+The repository holds planning docs only right now (no backend, frontend, or Compose code yet). Add source directories here as implementation lands.
+
+- Planning docs live at `GLOSSARY.md` and under `docs/` (indexed in `## Agent skills` below).
+- `legacy/` is a read-only git submodule of legacy SeekU kept strictly as historical evidence. Never edit it, and never build migrations from legacy SQL Server tables or `DataSet/` photos (`NFR-009`).
+
+## Commands
+
+No build, test, or lint commands exist yet because the repository contains docs only.
+
+When scaffolding lands, record the exact CI-verified commands here for:
+
+- Rust backend: formatting, linting, tests, and `facerecog models download` (ONNX weight setup).
+- React + TypeScript SPA: lint, typecheck, build, and tests.
+- Container stack: Docker Compose up/down (Rancher Desktop or Podman Desktop on Windows 11; Docker Engine on Linux/macOS).
+
+## Scope and Checks
+
+- Align changes with `GLOSSARY.md`, `docs/stack.md`, `docs/adr/`, `docs/process/`, and `docs/requirements/`: use canonical glossary terms (`Person`, `Operator`, `Kiosk`, `Attendance Record`, `Consent Record`, `Scan Event`, `Audit Log`) instead of `_Avoid_` synonyms, and ask the user before adding or replacing a stack layer.
+- Keep every runtime, build, and UI dependency free of paid commercial tiers for public schools (for example, Apache-2.0 Rancher Desktop or Podman Desktop rather than Docker Desktop; see `ADR 0004` and `ADR 0005`).
+- Keep ONNX model weights out of Git (`ADR 0003`). Fetch them at setup time via `facerecog models download` and record license and provenance caveats in `MODELS.md`.
+- Preserve RA 10173 privacy and audit boundaries (`NFR-003` to `NFR-005`): store `vector(512)` embeddings only in PostgreSQL `pgvector` behind an active `Consent Record` (with Guardian Consent under age 18); keep offline browser `IndexedDB` zero-PII (no cached roster, names, photos, `LRN`, or embeddings); keep `Scan Events` free of raw camera snapshots by default; keep `Audit Log` append-only.
+- Target CPU-only commodity hardware with post-lock recognition latency at or under 500 ms p95 across 4 concurrent Kiosks (`NFR-008`).
+- For docs-only changes, verify relative links resolve, glossary terms match `GLOSSARY.md`, and requirement IDs (`BR-NNN`, `FR-NNN`, `NFR-NNN`) stay consistent.
+- Once code exists, run format, lint, typecheck, and tests for every touched package before committing or opening a PR, and include covered requirement IDs in test names.
+
+## Private Data
+
+- Keep private data out of the repository and GitHub across code, tests, fixtures, docs, comments, commit messages, PR and issue text, and review replies.
+- Treat any data about a real person, device, or network as private: names, email addresses, usernames, host names, domains, IP addresses, local paths, device names, tokens, and recorded content.
+- When a value looks private (such as a local path or domain from the user's machine), treat it as private. Never copy values from local configuration, logs, traces, or command output into a commit.
+- Use reserved values in examples and tests: `example.com`, `user@example.com`, `192.0.2.0/24`, `198.51.100.0/24`, and `/home/user`.
+- Search the diff and commit message for private data before committing or pushing.
+- If private data is already on GitHub, stop and tell the user. Never rewrite pushed history without approval.
+
+## Writing
+
+Apply these human-readable output rules across all replies, summaries, questions, commit messages, PRs, issues, and docs:
+
+- Write in plain spoken English, the way a clear colleague explains something. State the concrete point directly and skip filler framing ("at its core", "the key insight", "TL;DR"), importance flags, and tidy closers.
+- Use normal sentence case. Prefer periods over long comma chains, keep each sentence to one or two commas, and split sentences when clauses pile up.
+- Separate clauses with periods, commas, colons, or parentheses. Never use em dashes (U+2014).
+- Give each concept one name and keep it, matching `GLOSSARY.md` for domain terms.
+- Format chat replies, reports, and choices for narrow panes (such as T3 Code's center pane): use short scannable bullets or `Option A` / `Option B` blocks instead of wide Markdown tables. Keep any chat table to at most three short columns with no paragraph cells.
+- Translate code facts into plain English in user questions and chat summaries. Keep raw `file:line` citations, database table or column names, and internal step or gap IDs (`T1`, `E12`, `G1`) in written repo docs or a compact appendix.
+- Ask one open decision per numbered question (2 to 4 lines) with a clear recommended answer and a one-sentence reason. Group settled items into a short quick-confirmations list separate from open questions.
+
+## Git and Pull Requests
+
+- Use Conventional Commits without gitmoji, for example `feat(kiosk): add stability lock timer`.
+- Name branches `username/feat/short-name`.
+- Rebase when pulling.
+- Keep `Co-authored-by` for real people only. For an agent or model, add an `Assisted-by: <harness>:<model>` trailer to the commit body instead.
+- In any PR or issue written by an agent, include the user's request, the scenario, and the harness and model.
+- Use the `pr` skill to create, open, publish, or update pull requests. It covers proof-backed descriptions, validation reporting, visual evidence, and review follow-up.
+
 ## Agent skills
 
 ### Issue tracker
