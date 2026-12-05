@@ -1,0 +1,93 @@
+//! HTTP router: health probes, the API namespace, and the built SPA.
+
+use std::path::Path;
+use std::time::Duration;
+
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{any, get};
+use axum::{Json, Router};
+use serde::Serialize;
+use sqlx::PgPool;
+use tower_http::services::{ServeDir, ServeFile};
+use tower_http::trace::TraceLayer;
+
+use crate::db;
+use crate::error::AppError;
+
+/// Upper bound on the database probe inside `/health`.
+pub const HEALTH_DB_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Shared state handed to every handler.
+#[derive(Clone)]
+pub struct AppState {
+    pub pool: PgPool,
+}
+
+impl AppState {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+/// Builds the application router.
+///
+/// * `GET /health` and `GET /healthz` report process and database health.
+/// * `/api/*` is reserved for JSON endpoints; unknown paths return JSON 404.
+/// * Everything else is served from `web_dist_dir`, falling back to
+///   `index.html` so client-side routes load the SPA.
+pub fn router(state: AppState, web_dist_dir: &Path) -> Router {
+    let spa = ServeDir::new(web_dist_dir).fallback(ServeFile::new(web_dist_dir.join("index.html")));
+
+    Router::new()
+        .route("/health", get(health))
+        .route("/healthz", get(health))
+        .route("/api", any(api_not_found))
+        .route("/api/{*rest}", any(api_not_found))
+        .fallback_service(spa)
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}
+
+/// Body returned by the health probes.
+#[derive(Debug, Serialize)]
+pub struct HealthResponse {
+    pub status: &'static str,
+    pub database: &'static str,
+    pub version: &'static str,
+}
+
+async fn health(State(state): State<AppState>) -> Response {
+    let database_ok = matches!(
+        tokio::time::timeout(HEALTH_DB_TIMEOUT, db::ping(&state.pool)).await,
+        Ok(Ok(()))
+    );
+
+    let (status, body) = if database_ok {
+        (
+            StatusCode::OK,
+            HealthResponse {
+                status: "ok",
+                database: "ok",
+                version: env!("CARGO_PKG_VERSION"),
+            },
+        )
+    } else {
+        tracing::warn!("health probe could not reach PostgreSQL");
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            HealthResponse {
+                status: "degraded",
+                database: "unavailable",
+                version: env!("CARGO_PKG_VERSION"),
+            },
+        )
+    };
+
+    (status, Json(body)).into_response()
+}
+
+async fn api_not_found() -> AppError {
+    AppError::NotFound
+}
