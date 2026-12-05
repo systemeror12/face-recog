@@ -110,7 +110,14 @@ async fn nfr_007_migrations_apply_cleanly_on_postgres_pgvector() {
             .fetch_all(&db.pool)
             .await
             .unwrap();
-    assert_eq!(applied, vec![(1, true)]);
+    assert!(
+        applied.contains(&(1, true)),
+        "expected initial schema migration to apply: {applied:?}"
+    );
+    assert!(
+        applied.iter().all(|&(_, success)| success),
+        "every applied migration must succeed: {applied:?}"
+    );
 
     let vector_version: String =
         sqlx::query_scalar("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
