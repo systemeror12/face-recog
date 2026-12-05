@@ -3,7 +3,7 @@
 //! Internal details are logged server-side and never sent to the client.
 
 use axum::Json;
-use axum::http::StatusCode;
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 
@@ -12,6 +12,16 @@ use serde::Serialize;
 pub enum AppError {
     #[error("resource not found")]
     NotFound,
+    #[error("authentication required")]
+    Unauthorized,
+    #[error("invalid credentials")]
+    InvalidCredentials,
+    #[error("forbidden")]
+    Forbidden,
+    #[error("operator locked out for {retry_after_secs}s")]
+    LockedOut { retry_after_secs: u64 },
+    #[error("validation failed: {0}")]
+    Validation(&'static str),
     #[error("service unavailable")]
     Unavailable,
     #[error("database error: {0}")]
@@ -32,6 +42,10 @@ impl AppError {
     pub fn status(&self) -> StatusCode {
         match self {
             Self::NotFound => StatusCode::NOT_FOUND,
+            Self::Unauthorized | Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
+            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::LockedOut { .. } => StatusCode::TOO_MANY_REQUESTS,
+            Self::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::Database(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -42,6 +56,26 @@ impl AppError {
             Self::NotFound => ErrorBody {
                 error: "not_found",
                 message: "Resource not found.",
+            },
+            Self::Unauthorized => ErrorBody {
+                error: "unauthorized",
+                message: "Sign in to continue.",
+            },
+            Self::InvalidCredentials => ErrorBody {
+                error: "invalid_credentials",
+                message: "Invalid username or password.",
+            },
+            Self::Forbidden => ErrorBody {
+                error: "forbidden",
+                message: "You do not have permission to do that.",
+            },
+            Self::LockedOut { .. } => ErrorBody {
+                error: "locked_out",
+                message: "Too many failed sign-ins. Try again later.",
+            },
+            Self::Validation(message) => ErrorBody {
+                error: "validation",
+                message,
             },
             Self::Unavailable => ErrorBody {
                 error: "unavailable",
@@ -61,7 +95,13 @@ impl IntoResponse for AppError {
         if status.is_server_error() {
             tracing::error!(error = %self, "request failed");
         }
-        (status, Json(self.body())).into_response()
+        let mut response = (status, Json(self.body())).into_response();
+        if let Self::LockedOut { retry_after_secs } = self {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(retry_after_secs));
+        }
+        response
     }
 }
 

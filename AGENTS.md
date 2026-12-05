@@ -21,6 +21,8 @@ Rust backend (repository root; tests need PostgreSQL + `pgvector` at `TEST_DATAB
 - `cargo test --workspace --locked`: runs unit and integration tests.
 - `cargo run -- migrate`: applies pending `sqlx` migrations from `migrations/` to `DATABASE_URL` and exits.
 - `cargo run` (or `cargo run -- serve`): applies migrations, then serves `/health`, `/healthz`, `/api/*`, and the built SPA from `WEB_DIST_DIR` (default `web/dist`) on `BIND_ADDR`.
+- `cargo run -- admin bootstrap --username <name> --display-name "<name>"` (or `facerecog admin bootstrap ...` in the container): creates the first `Admin` `Operator` once, applying migrations first, and refuses if any `Admin` exists. It reads the password from `FACERECOG_BOOTSTRAP_PASSWORD`, else one line of piped stdin, else a hidden prompt, never from a flag. There is no web setup route.
+- Session cookies are `Secure` by default. Set `COOKIE_SECURE=false` only for local plain-HTTP development.
 - `facerecog models download` (ONNX weight setup) lands with `T10`.
 
 React + TypeScript SPA (run inside `web/`, `pnpm` version pinned by `packageManager`):
