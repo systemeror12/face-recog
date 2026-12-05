@@ -2,6 +2,7 @@
 
 use anyhow::Context;
 use clap::{Parser, Subcommand};
+use facerecog::auth::bootstrap::{self, BootstrapError, BootstrapRequest};
 use facerecog::config::EnvSource;
 use facerecog::{AppState, Config, db, router};
 use tracing_subscriber::EnvFilter;
@@ -25,6 +26,27 @@ enum Command {
     Serve,
     /// Apply pending database migrations and exit.
     Migrate,
+    /// Operator account administration.
+    Admin {
+        #[command(subcommand)]
+        command: AdminCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum AdminCommand {
+    /// Create the first Admin Operator. Runs once; refuses if any Admin exists.
+    ///
+    /// The password is read from FACERECOG_BOOTSTRAP_PASSWORD, else one line
+    /// of piped stdin, else a hidden prompt. It is never accepted as a flag.
+    Bootstrap {
+        /// Sign-in username (3 to 64 letters, digits, '.', '_' or '-').
+        #[arg(long)]
+        username: String,
+        /// Name shown in the dashboard and Audit Log.
+        #[arg(long)]
+        display_name: String,
+    },
 }
 
 #[tokio::main]
@@ -38,6 +60,13 @@ async fn main() -> anyhow::Result<()> {
     match cli.command.unwrap_or(Command::Serve) {
         Command::Serve => serve(config).await,
         Command::Migrate => migrate(config).await,
+        Command::Admin {
+            command:
+                AdminCommand::Bootstrap {
+                    username,
+                    display_name,
+                },
+        } => bootstrap_admin(config, username, display_name).await,
     }
 }
 
@@ -59,6 +88,48 @@ async fn migrate(config: Config) -> anyhow::Result<()> {
     Ok(())
 }
 
+async fn bootstrap_admin(
+    config: Config,
+    username: String,
+    display_name: String,
+) -> anyhow::Result<()> {
+    let password = bootstrap::read_password().context("reading the Admin password")?;
+
+    let pool = db::connect(&config.database_url, 2)
+        .await
+        .context("connecting to PostgreSQL")?;
+    if config.run_migrations {
+        db::migrate(&pool).await.context("applying migrations")?;
+    }
+
+    let result = bootstrap::bootstrap_admin(
+        &pool,
+        BootstrapRequest {
+            username,
+            display_name,
+            password,
+        },
+    )
+    .await;
+    pool.close().await;
+
+    match result {
+        Ok(operator) => {
+            tracing::info!(operator_id = %operator.id, "initial Admin Operator created");
+            println!(
+                "Created Admin Operator {} ({}).",
+                operator.username, operator.id
+            );
+            Ok(())
+        }
+        Err(
+            err
+            @ (BootstrapError::Database(_) | BootstrapError::Audit(_) | BootstrapError::Hash(_)),
+        ) => Err(anyhow::Error::new(err).context("bootstrapping the Admin Operator")),
+        Err(err) => anyhow::bail!("bootstrap refused: {err}"),
+    }
+}
+
 async fn serve(config: Config) -> anyhow::Result<()> {
     let pool = db::connect(&config.database_url, config.database_max_connections)
         .await
@@ -76,7 +147,12 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         );
     }
 
-    let app = router(AppState::new(pool.clone()), &config.web_dist_dir);
+    if !config.cookie_secure {
+        tracing::warn!("COOKIE_SECURE=false: session cookies are sent over plain HTTP");
+    }
+
+    let state = AppState::new(pool.clone()).with_cookie_secure(config.cookie_secure);
+    let app = router(state, &config.web_dist_dir);
     let listener = tokio::net::TcpListener::bind(config.bind_addr)
         .await
         .with_context(|| format!("binding {}", config.bind_addr))?;

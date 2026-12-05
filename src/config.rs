@@ -40,6 +40,9 @@ pub struct Config {
     pub web_dist_dir: PathBuf,
     /// Whether `serve` applies pending `sqlx` migrations at startup.
     pub run_migrations: bool,
+    /// Whether session cookies carry `Secure`. Defaults to `true`; set
+    /// `COOKIE_SECURE=false` only for local plain-HTTP development.
+    pub cookie_secure: bool,
 }
 
 impl std::fmt::Debug for Config {
@@ -50,6 +53,7 @@ impl std::fmt::Debug for Config {
             .field("bind_addr", &self.bind_addr)
             .field("web_dist_dir", &self.web_dist_dir)
             .field("run_migrations", &self.run_migrations)
+            .field("cookie_secure", &self.cookie_secure)
             .finish()
     }
 }
@@ -101,12 +105,21 @@ impl Config {
             })?,
         };
 
+        let cookie_secure = match get("COOKIE_SECURE") {
+            None => true,
+            Some(raw) => parse_bool(&raw).ok_or_else(|| ConfigError::Invalid {
+                key: "COOKIE_SECURE",
+                reason: "expected true or false".into(),
+            })?,
+        };
+
         Ok(Self {
             database_url,
             database_max_connections,
             bind_addr,
             web_dist_dir,
             run_migrations,
+            cookie_secure,
         })
     }
 }
@@ -171,6 +184,22 @@ mod tests {
             DEFAULT_DATABASE_MAX_CONNECTIONS
         );
         assert!(config.run_migrations);
+        assert!(config.cookie_secure);
+    }
+
+    #[test]
+    fn nfr_001_config_cookie_secure_defaults_on_and_can_be_disabled() {
+        let base = ("DATABASE_URL", "postgres://user@localhost/facerecog");
+        let off = Config::from_lookup(lookup(&[base, ("COOKIE_SECURE", "false")])).unwrap();
+        assert!(!off.cookie_secure);
+        let err = Config::from_lookup(lookup(&[base, ("COOKIE_SECURE", "maybe")])).unwrap_err();
+        assert!(matches!(
+            err,
+            ConfigError::Invalid {
+                key: "COOKIE_SECURE",
+                ..
+            }
+        ));
     }
 
     #[test]

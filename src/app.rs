@@ -13,6 +13,7 @@ use sqlx::PgPool;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
+use crate::auth::{self, CookieSettings};
 use crate::db;
 use crate::error::AppError;
 
@@ -23,17 +24,30 @@ pub const HEALTH_DB_TIMEOUT: Duration = Duration::from_secs(2);
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
+    /// Session cookie flags. `Secure` is on unless explicitly disabled.
+    pub cookies: CookieSettings,
 }
 
 impl AppState {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            cookies: CookieSettings::default(),
+        }
+    }
+
+    /// Sets whether session cookies carry `Secure` (see `COOKIE_SECURE`).
+    pub fn with_cookie_secure(mut self, secure: bool) -> Self {
+        self.cookies = CookieSettings { secure };
+        self
     }
 }
 
 /// Builds the application router.
 ///
 /// * `GET /health` and `GET /healthz` report process and database health.
+/// * `/api/auth/*` and `/api/admin/*` hold `Operator` sign-in, sessions,
+///   and `Admin` unlock (see [`auth::routes`]).
 /// * `/api/*` is reserved for JSON endpoints; unknown paths return JSON 404.
 /// * Everything else is served from `web_dist_dir`, falling back to
 ///   `index.html` so client-side routes load the SPA.
@@ -43,6 +57,7 @@ pub fn router(state: AppState, web_dist_dir: &Path) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/healthz", get(health))
+        .merge(auth::routes::routes())
         .route("/api", any(api_not_found))
         .route("/api/{*rest}", any(api_not_found))
         .fallback_service(spa)
