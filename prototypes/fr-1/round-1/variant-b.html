@@ -1,0 +1,1124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FR-1 · B · Night Watch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Room for the prototype switcher so it never covers content. */
+body{padding-bottom:56px}
+/* Prototype switcher: neutral, apart from every design. */
+#proto-sw{position:fixed;left:12px;bottom:12px;z-index:2147483000;font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#f4f4f5;max-width:calc(100vw - 24px)}
+#proto-sw *{box-sizing:border-box;font:inherit;letter-spacing:0;text-transform:none}
+#proto-sw .psw-bar{display:flex;align-items:center;gap:4px;background:#18181b;border:1px solid #52525b;border-radius:999px;padding:4px;box-shadow:0 4px 14px rgba(0,0,0,.35);width:max-content}
+#proto-sw .psw-tag{padding:0 6px 0 8px;color:#a1a1aa}
+#proto-sw .psw-v{display:inline-grid;place-items:center;min-width:28px;height:28px;border-radius:999px;color:#f4f4f5;text-decoration:none;border:1px solid transparent}
+#proto-sw a.psw-v:hover{border-color:#71717a}
+#proto-sw .psw-v.is-on{background:#f4f4f5;color:#18181b;font-weight:700}
+#proto-sw .psw-more{height:28px;padding:0 10px;border-radius:999px;border:1px solid #52525b;background:transparent;color:#f4f4f5;cursor:pointer}
+#proto-sw[data-open] .psw-more{background:#3f3f46}
+#proto-sw a:focus-visible,#proto-sw button:focus-visible{outline:2px solid #facc15;outline-offset:2px}
+#proto-sw .psw-panel{display:none;margin-bottom:8px;background:#18181b;border:1px solid #52525b;border-radius:12px;padding:10px;width:300px;max-width:calc(100vw - 24px);max-height:calc(100vh - 80px);overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#proto-sw[data-open]{display:flex;flex-direction:column-reverse}
+#proto-sw[data-open] .psw-panel{display:block}
+#proto-sw .psw-h{color:#a1a1aa;margin:8px 0 4px}
+#proto-sw .psw-h:first-child{margin-top:0}
+#proto-sw .psw-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+#proto-sw .psw-row{display:flex;gap:4px;flex-wrap:wrap}
+#proto-sw .psw-s,#proto-sw .psw-t{display:flex;align-items:center;gap:6px;min-height:28px;padding:4px 8px;border-radius:6px;border:1px solid #3f3f46;background:#27272a;color:#f4f4f5;cursor:pointer;text-align:left;text-decoration:none}
+#proto-sw .psw-s.is-on{background:#f4f4f5;color:#18181b}
+#proto-sw .psw-t{width:100%;margin-bottom:4px}
+#proto-sw .psw-chk{display:inline-block;min-width:28px;text-align:center;border-radius:4px;background:#3f3f46;color:#d4d4d8;padding:1px 0}
+#proto-sw .psw-chk.is-on{background:#facc15;color:#18181b}
+#proto-sw .psw-note{color:#d4d4d8;margin:8px 0;line-height:1.45}
+#proto-sw code{background:#3f3f46;border-radius:3px;padding:0 3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+:root{
+  --bg:#0E1116; --panel:#161B22; --panel-2:#1E252F; --line:#2D3642; --line-2:#3A4554;
+  --text:#E6EDF3; --muted:#9AA7B5; --dim:#7D8996;
+  --amber:#F5A524; --amber-ink:#1A1300; --amber-soft:rgba(245,165,36,.12);
+  --teal:#2DD4BF; --teal-soft:rgba(45,212,191,.12); --red:#F87171; --red-soft:rgba(248,113,113,.12); --blue:#7AA2F7;
+  --display:"Space Grotesk", system-ui, sans-serif;
+  --mono:"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --r:4px;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:400 15px/1.5 var(--display);-webkit-font-smoothing:antialiased;color-scheme:dark}
+h1,h2,h3{font-weight:600;margin:0;line-height:1.2;letter-spacing:-.01em}
+p{margin:0}
+a{color:var(--amber)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+[data-main]:focus{outline:none}
+.ic{width:18px;height:18px;stroke-width:1.6;flex:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mono,.lbl{font-family:var(--mono)}
+.lbl{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none;background:var(--dim)}
+.dot.ok{background:var(--teal);box-shadow:0 0 8px var(--teal)}
+.dot.bad{background:var(--red);box-shadow:0 0 8px var(--red)}
+.dot.warn{background:var(--amber);box-shadow:0 0 8px var(--amber)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 16px;border-radius:var(--r);border:1px solid var(--line-2);background:var(--panel-2);color:var(--text);font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{border-color:var(--muted)}
+.btn-primary{background:var(--amber);border-color:var(--amber);color:var(--amber-ink)}
+.btn-primary:hover{background:#FFB940;border-color:#FFB940}
+.btn-danger{background:var(--red);border-color:var(--red);color:#2A0606}
+.btn-ghost{background:transparent;border-color:transparent;color:var(--muted)}
+.btn-ghost:hover{color:var(--text);border-color:var(--line-2)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.btn-sm{min-height:32px;padding:4px 10px;font-size:13px}
+
+/* Top bar */
+.top{position:sticky;top:0;z-index:30;background:rgba(14,17,22,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.top-in{display:flex;align-items:center;gap:20px;padding:0 24px;min-height:56px}
+.mark{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.02em}
+.mark i{width:26px;height:26px;border:2px solid var(--amber);border-radius:4px;display:grid;place-items:center;font:700 11px var(--mono);color:var(--amber);font-style:normal}
+.tabs{display:flex;gap:2px;align-self:stretch;overflow-x:auto}
+.tabs button{border:0;background:none;padding:0 14px;color:var(--muted);font-weight:600;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;min-height:56px}
+.tabs button:hover{color:var(--text)}
+.tabs button[aria-current]{color:var(--text);border-bottom-color:var(--amber)}
+.tabs .sep{width:1px;background:var(--line);margin:16px 6px}
+.who{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:13px;white-space:nowrap}
+.who .mono{color:var(--muted)}
+.strip{display:flex;gap:24px;padding:8px 24px;border-top:1px solid var(--line);font:500 12px var(--mono);color:var(--muted);overflow-x:auto;white-space:nowrap}
+.strip span{display:inline-flex;align-items:center;gap:8px}
+.strip b{color:var(--text);font-weight:500}
+
+.wrap{padding:28px 24px 96px;max-width:1240px;margin:0 auto}
+.ph{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap}
+.ph h1{font-size:30px;margin-top:6px}
+.ph p.l{color:var(--muted);max-width:64ch;margin-top:6px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.ptitle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.alert{display:flex;gap:12px;padding:14px 16px;border-radius:6px;border:1px solid;margin-bottom:18px;align-items:flex-start}
+.alert b{display:block;margin-bottom:2px}
+.alert .row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}
+.alert.bad{background:var(--red-soft);border-color:rgba(248,113,113,.45)}
+.alert.bad>.ic{color:var(--red)}
+.alert.warn{background:var(--amber-soft);border-color:rgba(245,165,36,.4)}
+.alert.warn>.ic{color:var(--amber)}
+.alert.info{background:rgba(122,162,247,.1);border-color:rgba(122,162,247,.4)}
+.alert.info>.ic{color:var(--blue)}
+.tag{display:inline-flex;align-items:center;gap:6px;font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:3px;border:1px solid var(--line-2);color:var(--muted);white-space:nowrap}
+.tag.ok{color:var(--teal);border-color:rgba(45,212,191,.4)}
+.tag.bad{color:var(--red);border-color:rgba(248,113,113,.45)}
+.tag.warn{color:var(--amber);border-color:rgba(245,165,36,.45)}
+
+/* Sign in */
+.signin{min-height:calc(100vh - 56px);display:grid;place-items:center;padding:32px 16px;background:
+  linear-gradient(var(--bg),rgba(14,17,22,.6) 40%,var(--bg)),
+  repeating-linear-gradient(0deg,transparent 0 39px,rgba(255,255,255,.035) 39px 40px),
+  repeating-linear-gradient(90deg,transparent 0 39px,rgba(255,255,255,.035) 39px 40px)}
+.signin-card{width:100%;max-width:420px}
+.signin-card .mark{margin-bottom:28px;font-size:18px}
+.signin-card h1{font-size:34px}
+.signin-card .l{color:var(--muted);margin:8px 0 22px}
+.field{display:flex;flex-direction:column;gap:6px;margin-top:16px}
+.field label{font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.input{min-height:46px;padding:10px 12px;border-radius:var(--r);border:1px solid var(--line-2);background:var(--bg);width:100%}
+.input:focus-visible{border-color:var(--amber)}
+.input:disabled{opacity:.5}
+.err{color:var(--red);font-weight:600;font-size:14px;margin-top:12px}
+.note{color:var(--muted);font-size:13px;margin-top:16px;line-height:1.55}
+.signin-card .btn-primary{width:100%;margin-top:22px;min-height:48px}
+.ladder{display:flex;gap:4px;margin-top:10px}
+.ladder span{flex:1;text-align:center;padding:4px 0;border-radius:3px;border:1px solid var(--line-2);font:500 12px var(--mono);color:var(--muted)}
+.ladder span.on{background:var(--red);border-color:var(--red);color:#2A0606;font-weight:700}
+.ladder span.past{border-color:rgba(248,113,113,.45);color:var(--red)}
+
+/* Activate */
+.act{display:grid;grid-template-columns:360px 1fr;gap:20px;align-items:start}
+.klist{list-style:none;margin:0;padding:0}
+.krow{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;cursor:pointer}
+.krow:last-child{border-bottom:0}
+.krow:hover{background:var(--panel-2)}
+.krow[aria-pressed="true"]{background:var(--panel-2);box-shadow:inset 3px 0 0 var(--amber)}
+.krow b{display:block;font-size:16px}
+.krow small{display:block;color:var(--muted);font:400 12px var(--mono);margin-top:2px}
+.krow .tag{margin-left:auto}
+.cfg{padding:6px 18px 18px}
+.cfg-row{display:grid;grid-template-columns:150px 1fr;gap:16px;align-items:center;padding:14px 0;border-bottom:1px dashed var(--line)}
+.cfg-row:last-of-type{border-bottom:0}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--line-2);border-radius:var(--r);overflow:hidden;width:max-content;max-width:100%}
+.seg button{border:0;border-right:1px solid var(--line-2);background:var(--bg);padding:9px 16px;font-weight:600;cursor:pointer;color:var(--muted)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--amber);color:var(--amber-ink)}
+.cfg-row .hint{color:var(--muted);font-size:13px;margin-top:6px}
+.select{min-height:42px;padding:8px 12px;border-radius:var(--r);border:1px solid var(--line-2);background:var(--bg);width:100%;max-width:360px}
+.pre{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:1px solid var(--line)}
+.pre div{padding:12px 16px;border-right:1px solid var(--line);font-size:13px}
+.pre div:last-child{border-right:0}
+.pre .v{display:flex;align-items:center;gap:8px;font:500 13px var(--mono);margin-top:4px}
+.launch{display:flex;align-items:center;gap:14px;padding:16px 18px;border-top:1px solid var(--line);flex-wrap:wrap}
+.launch .btn-primary{min-height:50px;padding:0 26px;font-size:16px}
+.launch p{color:var(--muted);font-size:13px;flex:1;min-width:200px}
+.cam-mini{height:150px;margin:0 18px 6px;border-radius:4px;border:1px solid var(--line);background:repeating-linear-gradient(135deg,#12161C 0 10px,#151A21 10px 20px);position:relative;display:grid;place-items:center;color:var(--muted);font:500 12px var(--mono)}
+.cam-mini.err{color:var(--red);border-color:rgba(248,113,113,.45)}
+.corner{position:absolute;width:18px;height:18px;border:2px solid var(--amber)}
+.corner.tl{left:8px;top:8px;border-right:0;border-bottom:0}.corner.tr{right:8px;top:8px;border-left:0;border-bottom:0}
+.corner.bl{left:8px;bottom:8px;border-right:0;border-top:0}.corner.br{right:8px;bottom:8px;border-left:0;border-top:0}
+
+/* Kiosk */
+.kiosk{position:relative;min-height:calc(100vh - 56px);background:#07090C;display:grid;grid-template-columns:1fr auto;overflow:hidden}
+.k-view{position:relative;display:grid;place-items:center;background:radial-gradient(80% 70% at 50% 45%,#1A212B 0%,#07090C 75%)}
+.k-view .corner{width:44px;height:44px;border-width:3px}
+.k-view .corner.tl{left:24px;top:24px}.k-view .corner.tr{right:24px;top:24px}.k-view .corner.bl{left:24px;bottom:24px}.k-view .corner.br{right:24px;bottom:24px}
+.hud{position:absolute;left:44px;top:40px;font:500 13px var(--mono);color:var(--muted);display:flex;flex-direction:column;gap:6px}
+.hud .kn{font:700 30px var(--display);color:var(--text);letter-spacing:-.02em}
+.hud span{display:flex;align-items:center;gap:8px}
+.hud-r{position:absolute;right:44px;top:40px;text-align:right;font:500 13px var(--mono);color:var(--muted)}
+.hud-r .clk{font:700 34px var(--mono);color:var(--text)}
+.k-target{display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center}
+.reticle{width:min(280px,54vw);aspect-ratio:3/4;border-radius:46%;border:2px solid rgba(45,212,191,.75);position:relative;overflow:hidden}
+.reticle::before{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:1px dashed rgba(45,212,191,.35)}
+.reticle::after{content:"";position:absolute;left:0;right:0;top:0;height:40px;background:linear-gradient(rgba(45,212,191,0),rgba(45,212,191,.28));border-bottom:2px solid var(--teal);animation:sweep 2.8s ease-in-out infinite alternate}
+@keyframes sweep{from{transform:translateY(-40px)}to{transform:translateY(calc(min(280px,54vw)*4/3))}}
+.k-target h2{font-size:28px}
+.k-target p{color:var(--muted);font:500 13px var(--mono)}
+.dock{display:flex;flex-direction:column;gap:8px;padding:24px 16px;background:var(--panel);border-left:1px solid var(--line);width:200px}
+.dock .lbl{margin:6px 0 2px}
+.dbtn{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 12px;border-radius:var(--r);border:1px solid var(--line-2);background:var(--panel-2);color:var(--text);font-weight:600;cursor:pointer;text-align:left}
+.dbtn:hover{border-color:var(--muted)}
+.dbtn .lk{margin-left:auto;color:var(--amber)}
+.dbtn.mode{border-color:rgba(245,165,36,.45)}
+.dbtn.exit{margin-top:auto;color:var(--red);border-color:rgba(248,113,113,.4)}
+.dock .small{color:var(--muted);font-size:12px;line-height:1.45}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;padding:20px;background:rgba(7,9,12,.88);z-index:5}
+.ov{background:var(--panel);border:1px solid var(--line-2);border-radius:6px;max-width:460px;width:100%;padding:22px}
+.ov h2{font-size:22px;margin:10px 0 6px}
+.ov p{color:var(--muted)}
+.ov .row{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.ov.bad{border-top:3px solid var(--red)}
+.ov.warn{border-top:3px solid var(--amber)}
+
+/* Settings */
+.cfgtable{width:100%;border-collapse:collapse}
+.cfgtable th{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:left;padding:10px 16px;border-bottom:1px solid var(--line)}
+.cfgtable td{padding:14px 16px;border-bottom:1px solid var(--line);vertical-align:middle}
+.cfgtable tr:last-child td{border-bottom:0}
+.cfgtable .key{font:500 12px var(--mono);color:var(--dim)}
+.cfgtable label{font-weight:600;display:block}
+.cfgtable .h{color:var(--muted);font-size:13px}
+.grp td{background:var(--bg);font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--amber);padding:8px 16px}
+.ctl{display:flex;align-items:center;gap:12px;min-width:240px}
+.ctl input[type=range]{flex:1;accent-color:var(--amber)}
+.ctl .input{max-width:110px;min-height:38px}
+.val{font:700 14px var(--mono);min-width:58px;text-align:right}
+.delta{font:500 12px var(--mono);color:var(--dim);white-space:nowrap}
+.delta .was{display:none}
+.is-changed td{background:rgba(245,165,36,.06)}
+.is-changed td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
+.is-changed .delta{color:var(--amber)}
+.is-changed .delta .was{display:inline}
+.is-changed .delta .same{display:none}
+.switch{position:relative;width:46px;height:26px;flex:none}
+.switch input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.switch span{position:absolute;inset:0;border-radius:3px;background:var(--line-2)}
+.switch span::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:2px;background:var(--muted);transition:transform .15s}
+.switch input:checked+span{background:var(--amber)}
+.switch input:checked+span::after{transform:translateX(20px);background:var(--amber-ink)}
+.switch input:focus-visible+span{outline:2px solid var(--amber);outline-offset:2px}
+.switch input:disabled+span{opacity:.45}
+.pending{position:sticky;top:57px;z-index:20;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;margin-bottom:16px;border-radius:6px;background:var(--amber);color:var(--amber-ink)}
+.pending[hidden]{display:none}
+.pending b{margin-right:auto;font-family:var(--mono);font-size:13px}
+.pending .btn{min-height:34px;padding:4px 12px}
+.pending .btn-ghost{color:var(--amber-ink)}
+.pending .btn-dark{background:var(--amber-ink);color:var(--amber);border-color:var(--amber-ink)}
+.cards-m{display:none}
+
+/* Compliance */
+.gitem{display:grid;grid-template-columns:40px 1fr 170px 230px;gap:14px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.gitem:last-child{border-bottom:0}
+.gitem.is-changed{background:rgba(245,165,36,.06);box-shadow:inset 3px 0 0 var(--amber)}
+.gitem .ix{font:700 14px var(--mono);color:var(--dim)}
+.gitem .chk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-top:4px;cursor:pointer}
+.gitem input[type=checkbox]{width:18px;height:18px;accent-color:var(--amber)}
+.gitem .fl{display:flex;flex-direction:column;gap:4px;font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.gitem .input{min-height:38px;padding:6px 10px;font:400 14px var(--display);letter-spacing:0;text-transform:none;color:var(--text)}
+.genf{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.genf.is-changed{background:rgba(245,165,36,.06);box-shadow:inset 3px 0 0 var(--amber)}
+
+/* Operators */
+.ops{width:100%;border-collapse:collapse;font-size:14px}
+.ops th{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:left;padding:10px 16px;border-bottom:1px solid var(--line)}
+.ops td{padding:14px 16px;border-bottom:1px solid var(--line);vertical-align:top}
+.ops tr:last-child td{border-bottom:0}
+.ops .u{font:400 12px var(--mono);color:var(--muted)}
+.ops .st{display:flex;align-items:center;gap:8px;font:500 13px var(--mono)}
+.pgrid{display:flex;flex-wrap:wrap;gap:6px}
+.ptog{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:3px 10px;border-radius:3px;border:1px solid var(--line-2);background:var(--bg);font-size:12px;font-weight:600;cursor:pointer;color:var(--muted)}
+.ptog[aria-pressed="true"]{color:var(--teal);border-color:rgba(45,212,191,.45)}
+.ptog .ic{width:14px;height:14px}
+.opcards{display:none}
+
+/* Audit */
+.log{font:400 13px/1.6 var(--mono);margin:0;padding:0;list-style:none}
+.log li{padding:14px 16px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:200px 110px 1fr;gap:14px}
+.log li:last-child{border-bottom:0}
+.log .ts{color:var(--dim)}
+.log .ac{color:var(--blue)}
+.log .ev{color:var(--amber);font-weight:700;letter-spacing:.02em}
+.log .rs{color:var(--text);margin-top:4px;font-family:var(--display);font-size:14px}
+.log .rs::before{content:"reason ";color:var(--dim);font-family:var(--mono);font-size:12px}
+.log .ch{margin-top:6px;color:var(--muted)}
+.log .ch .b{color:var(--red);text-decoration:line-through}
+.log .ch .a{color:var(--teal)}
+
+/* Modal */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.7);display:grid;place-items:center;padding:16px;z-index:100}
+.dialog{background:var(--panel);border:1px solid var(--line-2);border-radius:8px;width:100%;max-width:440px;max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 30px 60px rgba(0,0,0,.5)}
+.dh{padding:20px 22px 0}
+.dh h2{font-size:22px;margin-top:8px}
+.db{padding:14px 22px}
+.db>p{color:var(--muted)}
+.df{padding:14px 22px 20px;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line)}
+.ident{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);font-size:14px}
+.ident .u{font:400 12px var(--mono);color:var(--muted)}
+.mtabs{display:flex;gap:16px;margin-top:16px;border-bottom:1px solid var(--line)}
+.mtabs button{border:0;background:none;padding:8px 0;color:var(--muted);font-weight:600;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.mtabs button[aria-pressed="true"]{color:var(--text);border-bottom-color:var(--amber)}
+.pin{font:700 26px var(--mono);letter-spacing:.9em;text-align:center;padding-left:.9em;background:linear-gradient(90deg,var(--bg),var(--bg)) ;min-height:56px}
+.lockrow{display:flex;gap:10px;align-items:center;margin-top:14px;padding:12px;border-radius:var(--r);border:1px solid rgba(248,113,113,.45);background:var(--red-soft);font:500 13px var(--mono)}
+.lockrow .ic{color:var(--red)}
+.modes{display:grid;gap:8px}
+.mopt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--bg);cursor:pointer;text-align:left}
+.mopt span{color:var(--muted);font-size:13px}
+.mopt[aria-pressed="true"]{border-color:var(--amber);box-shadow:inset 3px 0 0 var(--amber)}
+.rchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.rchips button{min-height:34px;padding:4px 12px;border-radius:3px;border:1px solid var(--line-2);background:var(--bg);cursor:pointer;font-size:13px}
+.rchips button[aria-pressed="true"]{background:var(--amber);color:var(--amber-ink);border-color:var(--amber)}
+.dl{font:400 13px var(--mono);border:1px solid var(--line);border-radius:var(--r);background:var(--bg);padding:10px 12px;display:grid;gap:6px}
+.dl .k{color:var(--muted);font-family:var(--display)}
+.dl .b{color:var(--red);text-decoration:line-through}
+.dl .a{color:var(--teal)}
+textarea.input{min-height:86px;resize:vertical}
+.toast{position:fixed;right:20px;bottom:68px;max-width:440px;z-index:120;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:6px;background:var(--panel-2);border:1px solid var(--line-2);border-left:3px solid var(--teal);box-shadow:0 12px 30px rgba(0,0,0,.5);font-size:14px}
+.toast .ic{color:var(--teal)}
+
+@media (max-width:900px){
+  .top-in{padding:0 16px;gap:12px;flex-wrap:wrap}
+  .who{margin-left:auto}
+  .who .mono{display:none}
+  .tabs{order:3;width:100%;margin:0 -16px;padding:0 8px}
+  .tabs button{min-height:44px}
+  .strip{padding:8px 16px}
+  .wrap{padding:20px 16px 96px}
+  .ph h1{font-size:24px}
+  .act{grid-template-columns:1fr}
+  .cfg-row{grid-template-columns:1fr;gap:8px}
+  .pre{grid-template-columns:1fr 1fr}
+  .pre div:nth-child(2){border-right:0}
+  .pre div:nth-child(-n+2){border-bottom:1px solid var(--line)}
+  .kiosk{grid-template-columns:1fr;grid-template-rows:1fr auto}
+  .hud{left:20px;top:20px}
+  .hud .kn{font-size:22px}
+  .hud-r{right:20px;top:20px}
+  .hud-r .clk{font-size:22px}
+  .k-view{min-height:62vh}
+  .k-view .corner{width:28px;height:28px}
+  .k-view .corner.tl{left:10px;top:10px}.k-view .corner.tr{right:10px;top:10px}.k-view .corner.bl{left:10px;bottom:10px}.k-view .corner.br{right:10px;bottom:10px}
+  .dock{width:auto;border-left:0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;padding:12px 16px}
+  .dock .lbl,.dock .small{grid-column:1/-1}
+  .dbtn.exit{margin-top:0}
+  .cfgtable{display:none}
+  .cards-m{display:block}
+  .mrow{padding:14px 16px;border-bottom:1px solid var(--line)}
+  .mrow:last-child{border-bottom:0}
+  .mrow .top2{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .mrow label{font-weight:600}
+  .mrow .h{color:var(--muted);font-size:13px;margin:2px 0 10px}
+  .mrow.is-changed{background:rgba(245,165,36,.06);box-shadow:inset 3px 0 0 var(--amber)}
+  .mrow.is-changed .delta .was{display:inline}
+  .mrow.is-changed .delta{color:var(--amber)}
+  .mrow.is-changed .delta .same{display:none}
+  .gitem{grid-template-columns:28px 1fr}
+  .gitem .fl{grid-column:2}
+  .ops{display:none}
+  .opcards{display:block}
+  .opc{padding:14px 16px;border-bottom:1px solid var(--line)}
+  .opc:last-child{border-bottom:0}
+  .opc .r1{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+  .log li{grid-template-columns:1fr;gap:2px}
+  .pending{top:100px}
+  .toast{left:16px;right:16px;bottom:68px}
+}
+@media (prefers-reduced-motion:reduce){.reticle::after{animation:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+window.V = { id: 'b', render: render };
+function mark() { return '<span class="mark"><i>FR</i>FaceRecog</span>'; }
+var TABS = { activate: 'Activate', kiosk: 'Live Kiosk', settings: 'Settings', compliance: 'DO 003', operators: 'Operators', audit: 'Audit Log' };
+
+function shell(S, P, body) {
+  var u = P.me();
+  var nav = P.nav();
+  var tabs = nav.map(function (s, i) {
+    var sep = s[0] === 'settings' ? '<span class="sep" aria-hidden="true"></span>' : '';
+    return sep + '<button type="button" data-act="go" data-arg="' + s[0] + '"' + (S.screen === s[0] ? ' aria-current="page"' : '') + '>' + TABS[s[0]] + '</button>';
+  }).join('');
+  var idle = u.role !== 'Guard' ? '<span><span class="dot ok"></span>idle sign-out <b data-until="' + P.idleUntil() + '"></b></span>' : '<span><span class="dot ok"></span>Guard session</span>';
+  return '<header class="top"><div class="top-in">' + mark() + '<nav class="tabs" aria-label="Main">' + tabs + '</nav>' +
+    '<div class="who"><span><b>' + P.esc(u.name) + '</b> <span class="mono">' + u.role + '</span></span><button type="button" class="btn btn-sm" data-act="signout">' + P.icon('exit') + 'Sign out</button></div></div>' +
+    '<div class="strip" aria-label="Status"><span><span class="dot ' + (P.activeCount() ? 'ok' : '') + '"></span>active kiosks <b>' + P.activeCount() + '/' + S.kiosks.length + '</b></span>' +
+    '<span><span class="dot ' + (P.gateBlocked() ? 'bad' : 'ok') + '"></span>do 003 gate <b>' + (S.gate.enforced ? (P.gateBlocked() ? 'blocking' : 'pass') : 'off') + '</b></span>' + idle +
+    '<span>clock <b data-clock></b></span></div></header>' +
+    '<main class="wrap" data-main tabindex="-1">' + body + '</main>';
+}
+function ph(label, title, lede, right) {
+  return '<div class="ph"><div><p class="lbl">' + label + '</p><h1>' + title + '</h1>' + (lede ? '<p class="l">' + lede + '</p>' : '') + '</div>' + (right || '') + '</div>';
+}
+function denied(P, t) {
+  return ph('403', t, '') + '<div class="alert info">' + P.icon('lock') + '<div><b>Admins only</b>Signed in as ' + P.esc(P.role()) + '. The server refuses this view for your role.</div></div>';
+}
+
+function render(S, P) {
+  var b;
+  switch (S.screen) {
+    case 'signin': b = signin(S, P); break;
+    case 'kiosk': b = kiosk(S, P); break;
+    case 'activate': b = shell(S, P, activate(S, P)); break;
+    case 'settings': b = shell(S, P, settings(S, P)); break;
+    case 'compliance': b = shell(S, P, P.canSee('compliance') ? compliance(S, P) : denied(P, 'DO 003 checklist')); break;
+    case 'operators': b = shell(S, P, P.canSee('operators') ? operators(S, P) : denied(P, 'Operators')); break;
+    case 'audit': b = shell(S, P, P.canSee('audit') ? audit(S, P) : denied(P, 'Audit Log')); break;
+  }
+  return b + modal(S, P) + (S.toast ? '<div class="toast" role="status">' + P.icon('check') + '<span>' + P.esc(S.toast) + '</span></div>' : '');
+}
+
+function signin(S, P) {
+  var st = S.signin;
+  var locked = st.lockUntil > P.now();
+  var ladder = P.LOCK_STEPS.map(function (s, i) {
+    var cls = locked && i === st.lockStep - 1 ? 'on' : (i < st.lockStep - 1 ? 'past' : '');
+    return '<span class="' + cls + '">' + (s < 60 ? s + 's' : s / 60 + 'm') + '</span>';
+  }).join('');
+  return '<main class="signin" data-main tabindex="-1"><form class="signin-card" data-form="signin" novalidate>' + mark() +
+    '<p class="lbl">Operator sign-in</p><h1>Start your shift</h1><p class="l">Sign in to launch a Kiosk or open the Admin console.</p>' +
+    (locked ? '<div class="alert bad" role="alert">' + P.icon('lock') + '<div><b>Locked for <span class="mono" data-until="' + st.lockUntil + '"></span></b>Five failed tries in a row. Each lockout lasts longer. An Admin can unlock you sooner.<div class="ladder" aria-label="Lockout steps">' + ladder + '</div></div></div>' : '') +
+    '<div class="field"><label for="u">Username</label><input class="input" id="u" name="username" autocomplete="username" value="dlim"' + (locked ? ' disabled' : '') + '></div>' +
+    '<div class="field"><label for="pw">Password</label><input class="input" id="pw" name="password" type="password" autocomplete="current-password" value="correct horse"' + (locked ? ' disabled' : '') + '></div>' +
+    (st.error ? '<p class="err" role="alert">' + P.esc(st.error) + '</p>' : '') +
+    '<button type="submit" class="btn btn-primary"' + (locked ? ' disabled' : '') + '>Sign in</button>' +
+    '<p class="note">No default accounts exist. The first Admin is created on the server with <span class="mono">facerecog admin bootstrap</span>. Locked out? Ask an Admin.</p></form></main>';
+}
+
+function activate(S, P) {
+  var d = S.draft, k = P.kioskById(d.kiosk);
+  var miss = S.gate.items.filter(function (i) { return !i.done; });
+  var busy = k.active && k.active.device !== 'This browser';
+  var flash = '';
+  if (S.flash && S.flash.type === 'gate') flash = '<div class="alert bad" role="alert">' + P.icon('shield') + '<div><b>Launch blocked: DO 003 Compliance Gate</b>Not attested: ' + miss.map(function (i) { return P.esc(i.label); }).join(', ') + '.<div class="row"><button type="button" class="btn btn-sm" data-act="go" data-arg="compliance">Open checklist ' + P.icon('arrow') + '</button>' + (P.isAdmin() ? '' : '<span class="mono" style="font-size:12px;color:var(--muted)">An Admin must complete it.</span>') + '</div></div></div>';
+  if (S.flash && S.flash.type === 'camera') flash = '<div class="alert bad" role="alert">' + P.icon('camera') + '<div><b>Camera blocked</b>The browser denied camera access. Allow it for this site, pick a device, and retry.<div class="row"><select class="select" data-camselect aria-label="Camera" style="min-height:34px;max-width:220px">' + S.cameras.map(function (c) { return '<option' + (c === d.camera ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select><button type="button" class="btn btn-sm" data-act="camretry">' + P.icon('refresh') + 'Retry</button></div></div></div>';
+  if (S.flash && S.flash.type === 'rbac') flash = '<div class="alert bad" role="alert">' + P.icon('lock') + '<div><b>Not allowed</b>Your role cannot activate Kiosks.</div></div>';
+  var rows = S.kiosks.map(function (x) {
+    var b = x.active && x.active.device !== 'This browser';
+    return '<li><button type="button" class="krow" aria-pressed="' + (d.kiosk === x.id) + '" data-act="draft" data-arg="kiosk:' + x.id + '"><span class="dot ' + (b ? 'warn' : 'ok') + '"></span><span><b>' + x.name + '</b><small>' + (b ? P.esc(x.active.by) + ' · ' + P.esc(x.active.device) + ' · since ' + x.active.since : 'idle') + '</small></span><span class="tag ' + (b ? 'warn' : 'ok') + '">' + (b ? 'in use' : 'free') + '</span></button></li>';
+  }).join('');
+  var seg = function (key, opts) { return '<div class="seg" role="group">' + opts.map(function (o) { return '<button type="button" aria-pressed="' + (d[key] === o[0]) + '" data-act="draft" data-arg="' + key + ':' + o[0] + '">' + o[0] + '</button>'; }).join('') + '</div>'; };
+  var modeHint = P.MODES.find(function (m) { return m[0] === d.mode; })[1];
+  var lockHint = P.LOCKS.find(function (m) { return m[0] === d.lock; })[1];
+  var camOk = !S.cameraDenied;
+  return ph('Kiosk ops', 'Activate a Kiosk', 'Choose a station and configure it. Launch opens fullscreen and holds the Kiosk session for up to 16 h.') + flash +
+    '<div class="act"><section class="panel" aria-label="Kiosks"><div class="ptitle"><span class="lbl">Named Kiosks</span><span class="lbl">' + P.activeCount() + ' active</span></div><ul class="klist">' + rows + '</ul></section>' +
+    '<section class="panel" aria-label="Configuration"><div class="ptitle"><span class="lbl">Configure · ' + k.name + '</span></div>' +
+    '<div class="cfg"><div class="cfg-row"><label class="lbl" for="cam">Camera</label><select class="select" id="cam" data-draft="camera">' + S.cameras.map(function (c) { return '<option' + (c === d.camera ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div>' +
+    '<div class="cfg-row"><span class="lbl">Mode</span><div>' + seg('mode', P.MODES) + '<p class="hint">' + modeHint + ' Changing it later needs re-auth.</p></div></div>' +
+    '<div class="cfg-row"><span class="lbl">Lock</span><div>' + seg('lock', P.LOCKS) + '<p class="hint">' + lockHint + '</p></div></div></div>' +
+    '<div class="cam-mini' + (camOk ? '' : ' err') + '" role="img" aria-label="Camera preview placeholder"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>' + (camOk ? P.esc(d.camera) + ' · preview' : 'NO SIGNAL · permission denied') + '</div>' +
+    '<div class="pre"><div><span class="lbl">Gate</span><div class="v"><span class="dot ' + (P.gateBlocked() ? 'bad' : 'ok') + '"></span>' + (S.gate.enforced ? (P.gateBlocked() ? miss.length + '/4 missing' : '4/4 attested') : 'off') + '</div></div>' +
+    '<div><span class="lbl">Camera</span><div class="v"><span class="dot ' + (camOk ? 'ok' : 'bad') + '"></span>' + (camOk ? 'ready' : 'denied') + '</div></div>' +
+    '<div><span class="lbl">Session</span><div class="v"><span class="dot ' + (busy ? 'warn' : 'ok') + '"></span>' + (busy ? 'takeover' : 'free') + '</div></div>' +
+    '<div><span class="lbl">Role</span><div class="v"><span class="dot ok"></span>' + P.role().toLowerCase() + '</div></div></div>' +
+    '<div class="launch"><button type="button" class="btn btn-primary" data-act="launch">' + P.icon('expand') + 'Launch Kiosk</button><p>Exit and mode changes will ask for your password or 6-digit PIN.</p></div></section></div>';
+}
+
+function kiosk(S, P) {
+  var k = S.kiosk, un = k.lock === 'Unattended';
+  var lk = un ? '<span class="lk" aria-label="needs re-auth">' + P.icon('lock') + '</span>' : '';
+  var ov = '';
+  if (S.cameraDenied) ov = '<div class="overlay" role="alertdialog" aria-labelledby="ovh"><div class="ov bad"><span class="tag bad">camera error</span><h2 id="ovh">No camera signal</h2><p>Permission was denied or the camera disconnected. Scanning is paused. Choose a device and retry.</p><div class="field"><label for="cam2">Device</label><select class="select" id="cam2" data-camselect>' + S.cameras.map(function (c) { return '<option' + (c === k.camera ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div><div class="row"><button type="button" class="btn btn-primary" data-act="camretry" data-autofocus>' + P.icon('refresh') + 'Retry camera</button></div></div></div>';
+  else if (k.fsLost) ov = '<div class="overlay" role="alertdialog" aria-labelledby="ovh"><div class="ov warn"><span class="tag warn">paused</span><h2 id="ovh">Fullscreen was closed</h2><p>Scanning is paused until the Kiosk is back in fullscreen. Leaving the Kiosk needs re-auth.</p><div class="row"><button type="button" class="btn btn-primary" data-act="returnfs" data-autofocus>' + P.icon('expand') + 'Return to fullscreen</button><button type="button" class="btn" data-act="leavefs">' + P.icon('lock') + 'Exit Kiosk</button></div></div></div>';
+  return '<main class="kiosk" data-main tabindex="-1"><section class="k-view" aria-label="Camera view"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>' +
+    '<div class="hud"><span class="kn">' + P.esc(k.name) + '</span><span><span class="dot ok"></span>ws connected</span><span>mode ' + k.mode.toLowerCase() + ' · ' + k.lock.toLowerCase() + '</span><span>' + P.esc(k.camera.toLowerCase()) + '</span></div>' +
+    '<div class="hud-r"><div class="clk" data-clock></div>session until ' + k.ends + '</div>' +
+    '<div class="k-target"><div class="reticle" aria-hidden="true"></div><h2>Face the camera</h2><p>one person at a time · live scanning ships in spec 2</p></div>' + ov + '</section>' +
+    '<aside class="dock" aria-label="Guard actions"><span class="lbl">Guard rail</span>' +
+    '<button type="button" class="dbtn" data-act="rail" data-arg="Undo last scan">' + P.icon('undo') + 'Undo' + lk + '</button>' +
+    '<button type="button" class="dbtn" data-act="rail" data-arg="Manual Check-In">' + P.icon('idcard') + 'Manual Check-In' + lk + '</button>' +
+    '<button type="button" class="dbtn" data-act="rail" data-arg="Walk-in Visitor">' + P.icon('visitor') + 'Walk-in Visitor' + lk + '</button>' +
+    '<p class="small">' + (un ? 'Unattended. Guard actions need re-auth.' : 'Attended. Guard actions open at once.') + '</p>' +
+    '<span class="lbl">Station</span><button type="button" class="dbtn mode" data-act="mode">' + P.icon('swap') + 'Mode: ' + k.mode + '<span class="lk">' + P.icon('lock') + '</span></button>' +
+    '<button type="button" class="dbtn exit" data-act="exit">' + P.icon('exit') + 'Exit Kiosk<span class="lk">' + P.icon('lock') + '</span></button></aside></main>';
+}
+
+function ctl(S, P, m, ro) {
+  var v = S.draftSettings[m.key], path = 'draftSettings.' + m.key, dis = ro ? ' disabled' : '';
+  var id = 's-' + m.key;
+  if (m.type === 'range') return '<div class="ctl"><input type="range" id="' + id + '" min="' + m.min + '" max="' + m.max + '" step="' + m.step + '" value="' + v + '" data-bind="' + path + '"' + dis + '><span class="val" data-out="' + path + '">' + P.fmt(m.key, v) + '</span></div>';
+  if (m.type === 'number') return '<div class="ctl"><input class="input mono" type="number" id="' + id + '" min="' + m.min + '" max="' + m.max + '" step="' + m.step + '" value="' + v + '" data-bind="' + path + '"' + dis + '><span class="lbl">sec</span></div>';
+  if (m.type === 'toggle') return '<div class="ctl"><span class="switch"><input type="checkbox" role="switch" id="' + id + '"' + (v ? ' checked' : '') + ' data-bind="' + path + '"' + dis + '><span></span></span><span class="val" style="text-align:left" data-out="' + path + '">' + P.fmt(m.key, v) + '</span></div>';
+  return '<div class="ctl"><input class="input mono" type="time" id="' + id + '" value="' + v + '" data-bind="' + path + '"' + dis + ' style="max-width:150px"></div>';
+}
+function settings(S, P) {
+  var ro = !P.isAdmin();
+  var g = null, rows = '', cards = '';
+  P.SETTINGS.forEach(function (m) {
+    if (m.group !== g) { g = m.group; rows += '<tr class="grp"><td colspan="3">' + g + '</td></tr>'; cards += '<div class="mrow" style="background:var(--bg);padding:8px 16px"><span class="lbl" style="color:var(--amber)">' + g + '</span></div>'; }
+    var delta = '<span class="delta"><span class="same">saved</span><span class="was">was ' + P.fmt(m.key, S.settings[m.key]) + '</span></span>';
+    rows += '<tr data-field="' + m.key + '"><td><label for="s-' + m.key + '">' + m.label + '</label><span class="key">' + m.key + '</span><p class="h">' + m.help + '</p></td><td>' + ctl(S, P, m, ro) + '</td><td>' + delta + '</td></tr>';
+    cards += '<div class="mrow" data-field="' + m.key + '"><div class="top2"><label for="m-' + m.key + '">' + m.label + '</label>' + delta + '</div><p class="h">' + m.help + '</p>' + ctl(S, P, m, ro).replace('id="s-' + m.key + '"', 'id="m-' + m.key + '"') + '</div>';
+  });
+  return ph('Admin · Kiosk config', 'Kiosk settings', 'Pushed to every active Kiosk on save. Each commit needs a reason and writes an Audit Log entry with before and after values.', '<span class="tag ok"><span class="dot ok"></span>' + P.activeCount() + ' kiosks will receive changes</span>') +
+    (ro ? '<div class="alert info">' + P.icon('lock') + '<div><b>Read only for ' + P.esc(P.role()) + '</b>Only Admins can change recognition, cooldown, undo, photo, and rollover settings.</div></div>' : '<div class="pending" data-dirty="settings" hidden><b data-dirtycount></b><button type="button" class="btn btn-ghost" data-act="discard" data-arg="settings">Discard</button><button type="button" class="btn btn-dark" data-act="savesettings">Commit with reason</button></div>') +
+    '<div class="panel"><table class="cfgtable"><thead><tr><th>Setting</th><th>Value</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table><div class="cards-m">' + cards + '</div></div>';
+}
+
+function compliance(S, P) {
+  var g = S.draftGate || S.gate;
+  var miss = g.items.filter(function (i) { return !i.done; }).length;
+  var items = g.items.map(function (it, i) {
+    var p = 'draftGate.items.' + i;
+    return '<div class="gitem" data-field="' + it.id + '"><span class="ix">0' + (i + 1) + '</span><div><b>' + it.label + '</b><label class="chk"><input type="checkbox" id="g' + i + 'd"' + (it.done ? ' checked' : '') + ' data-bind="' + p + '.done">' + (it.done ? 'Attested' : 'Not attested') + '</label></div>' +
+      '<label class="fl" for="g' + i + 't">Date<input class="input" type="date" id="g' + i + 't" value="' + it.date + '" data-bind="' + p + '.date"></label>' +
+      '<label class="fl" for="g' + i + 'r">Reference<input class="input" id="g' + i + 'r" value="' + P.esc(it.ref) + '" data-bind="' + p + '.ref"></label></div>';
+  }).join('');
+  return ph('Admin · Institution Profile', 'DO 003 Compliance Gate', 'Four Admin-attested items with a date and reference. No document upload. When enforced, any missing item blocks every Kiosk launch.', '<span class="tag ' + (miss && g.enforced ? 'bad' : 'ok') + '"><span class="dot ' + (miss && g.enforced ? 'bad' : 'ok') + '"></span>' + (g.enforced ? (miss ? 'blocking launches' : 'passing') : 'not enforced') + '</span>') +
+    '<div class="alert warn">' + P.icon('alert') + '<div><b>DepEd basic education</b>DO 003, s. 2026 restricts student facial recognition. The gate is only meant to be switched off for CHED or mixed deployments.</div></div>' +
+    '<div class="pending" data-dirty="gate" hidden><b data-dirtycount></b><button type="button" class="btn btn-ghost" data-act="discard" data-arg="gate">Discard</button><button type="button" class="btn btn-dark" data-act="savegate">Commit with reason</button></div>' +
+    '<div class="panel"><div class="genf" data-field="enforced"><div><b>Enforce the gate</b><p style="color:var(--muted);font-size:13px">' + miss + ' of 4 items missing</p></div><span class="switch"><input type="checkbox" role="switch" aria-label="Enforce the DO 003 Compliance Gate" id="genf"' + (g.enforced ? ' checked' : '') + ' data-bind="draftGate.enforced"><span></span></span></div>' + items + '</div>';
+}
+
+function pt(P, o) {
+  return '<div class="pgrid">' + P.PERMS.map(function (p) { var on = !!o.perms[p[0]]; return '<button type="button" class="ptog" aria-pressed="' + on + '" data-act="perm" data-arg="' + o.id + ':' + p[0] + '" aria-label="' + p[1] + ' for ' + P.esc(o.name) + ': ' + (on ? 'allowed' : 'denied') + '">' + P.icon(on ? 'check' : 'x') + p[1] + '</button>'; }).join('') + '</div>';
+}
+function st(P, o) {
+  return o.lockUntil > P.now() ? '<span class="st"><span class="dot bad"></span>locked <span data-until="' + o.lockUntil + '"></span></span>' : '<span class="st"><span class="dot ok"></span>active</span>';
+}
+function operators(S, P) {
+  var rows = S.operators.map(function (o) {
+    var l = o.lockUntil > P.now();
+    return '<tr><td><b>' + P.esc(o.name) + '</b><div class="u">' + o.username + '</div></td><td><span class="tag">' + o.role + '</span></td><td>' + pt(P, o) + '</td><td class="mono" style="font-size:12px;color:var(--muted)">' + (o.pin ? 'pw + pin' : 'pw') + '</td><td>' + st(P, o) + (l ? '<div class="u" style="margin-top:4px">step ' + o.lockStep + '/4</div>' : '') + '</td><td>' + (l ? '<button type="button" class="btn btn-sm" data-act="unlock" data-arg="' + o.id + '">' + P.icon('unlock') + 'Unlock</button>' : '') + '</td></tr>';
+  }).join('');
+  var cards = S.operators.map(function (o) {
+    var l = o.lockUntil > P.now();
+    return '<div class="opc"><div class="r1"><div><b>' + P.esc(o.name) + '</b> <span class="tag">' + o.role + '</span><div class="mono" style="font-size:12px;color:var(--muted)">' + o.username + ' · ' + (o.pin ? 'pw + pin' : 'pw') + '</div></div>' + st(P, o) + '</div>' + pt(P, o) + (l ? '<button type="button" class="btn btn-sm" style="margin-top:10px" data-act="unlock" data-arg="' + o.id + '">' + P.icon('unlock') + 'Unlock</button>' : '') + '</div>';
+  }).join('');
+  return ph('Admin · Access', 'Operators', 'Role presets with per-Operator toggles. The server checks every request. Tap a toggle to change it, with a reason.') +
+    '<div class="panel"><table class="ops"><thead><tr><th>Operator</th><th>Preset</th><th>Permissions</th><th>Auth</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>' + rows + '</tbody></table><div class="opcards">' + cards + '</div></div>';
+}
+
+function audit(S, P) {
+  var li = S.audit.map(function (e) {
+    var ev = e.action.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
+    return '<li><span class="ts">' + P.utc(e.ts) + '</span><span class="ac">' + P.esc(e.actor.split(' ')[0].toLowerCase()) + '</span><div><span class="ev">' + ev + '</span> <span style="color:var(--muted)">→ ' + P.esc(e.target) + '</span><div class="rs">' + P.esc(e.reason) + '</div>' +
+      Object.keys(e.after).map(function (k) { return '<div class="ch">' + P.esc(k) + ': <span class="b">' + P.esc(e.before[k]) + '</span> → <span class="a">' + P.esc(e.after[k]) + '</span></div>'; }).join('') + '</div></li>';
+  }).join('');
+  return ph('Admin · Records', 'Audit Log', 'Append-only. The app database role cannot update or delete rows. Timestamps in UTC.', '<span class="tag">' + P.icon('lock') + S.audit.length + ' entries · read only</span>') +
+    '<div class="panel"><ol class="log">' + li + '</ol></div>';
+}
+
+function modal(S, P) {
+  var m = S.modal;
+  if (!m) return '';
+  var x = '';
+  if (m.type === 'reauth') {
+    var c = P.reauthCopy(m), u = P.me(), locked = P.reauthLocked();
+    x = '<form data-form="reauth" novalidate><div class="dh"><span class="tag warn">' + P.icon('lock') + 're-auth required</span><h2 id="mh">' + P.esc(c[0]) + '</h2></div><div class="db"><p>' + c[1] + '</p>' +
+      '<div class="ident"><span class="dot ok"></span><div><b>' + P.esc(u.name) + '</b> <span class="u">' + u.username + ' · ' + u.role + '</span></div></div>' +
+      '<div class="mtabs" role="group" aria-label="Method"><button type="button" aria-pressed="' + (m.method === 'pin') + '" data-act="method" data-arg="pin">PIN</button><button type="button" aria-pressed="' + (m.method === 'password') + '" data-act="method" data-arg="password">Password</button></div>' +
+      (locked ? '<div class="lockrow" role="alert">' + P.icon('lock') + '<span>locked · retry in <b data-until="' + S.reauthLockUntil + '"></b> · or ask an Admin</span></div>' :
+        (m.method === 'pin' ? '<div class="field"><label for="secret">6-digit PIN</label><input class="input pin" id="secret" name="secret" inputmode="numeric" maxlength="6" autocomplete="off" data-autofocus></div>' : '<div class="field"><label for="secret">Password</label><input class="input" id="secret" name="secret" type="password" autocomplete="current-password" data-autofocus></div>')) +
+      (m.error ? '<p class="err" role="alert">' + P.esc(m.error) + '</p>' : '') + '</div>' +
+      '<div class="df"><button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button type="submit" class="btn btn-primary"' + (locked ? ' disabled' : '') + '>Verify</button></div></form>';
+  } else if (m.type === 'takeover') {
+    var k = P.kioskById(m.kiosk);
+    x = '<div class="dh"><span class="tag warn">session conflict</span><h2 id="mh">Take over ' + k.name + '?</h2></div><div class="db"><div class="dl"><span><span class="k">Running on </span>' + P.esc(k.active.device) + '</span><span><span class="k">Started </span>' + k.active.since + ' by ' + P.esc(k.active.by) + '</span></div><p style="margin-top:12px">Taking over revokes that session immediately. Its screen returns to sign-in.</p></div>' +
+      '<div class="df"><button type="button" class="btn btn-ghost" data-act="close" data-autofocus>Cancel</button><button type="button" class="btn btn-danger" data-act="takeover">Revoke and take over</button></div>';
+  } else if (m.type === 'mode') {
+    x = '<div class="dh"><span class="tag ok">' + P.icon('check') + 'verified</span><h2 id="mh">Kiosk mode</h2></div><div class="db"><div class="modes">' +
+      P.MODES.map(function (o) { return '<button type="button" class="mopt" aria-pressed="' + (m.mode === o[0]) + '" data-act="pickmode" data-arg="' + o[0] + '"><b>' + o[0] + (S.kiosk.mode === o[0] ? ' · current' : '') + '</b><span>' + o[1] + '</span></button>'; }).join('') +
+      '</div><p class="lbl" style="margin-top:16px">Reason</p><div class="rchips">' + P.MODE_REASONS.map(function (r) { return '<button type="button" aria-pressed="' + (m.reason === r) + '" data-act="pickreason" data-arg="' + r + '">' + r + '</button>'; }).join('') + '</div>' +
+      (m.error ? '<p class="err" role="alert">' + P.esc(m.error) + '</p>' : '') + '</div><div class="df"><button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button type="button" class="btn btn-primary" data-act="applymode">Apply</button></div>';
+  } else if (m.type === 'reason') {
+    var t = { settings: 'Commit Kiosk settings', gate: 'Commit DO 003 checklist', unlock: 'Unlock Operator', perm: 'Change permission' }[m.kind];
+    x = '<form data-form="reason" novalidate><div class="dh"><span class="tag">' + P.icon('book') + 'audit log entry</span><h2 id="mh">' + t + '</h2></div><div class="db"><div class="dl">' +
+      m.diff.map(function (d) { return '<span><span class="k">' + P.esc(d.label) + ': </span><span class="b">' + P.esc(d.before) + '</span> → <span class="a">' + P.esc(d.after) + '</span></span>'; }).join('') + '</div>' +
+      '<div class="field"><label for="reason">Reason (required)</label><textarea class="input" id="reason" name="reason" data-autofocus></textarea></div>' +
+      (m.error ? '<p class="err" role="alert">' + P.esc(m.error) + '</p>' : '') + '</div>' +
+      '<div class="df"><button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button type="submit" class="btn btn-primary">' + (m.kind === 'unlock' ? 'Unlock' : 'Commit') + '</button></div></form>';
+  } else if (m.type === 'oplocked') {
+    x = '<div class="dh"><span class="tag bad">locked</span><h2 id="mh">Account locked</h2></div><div class="db"><p>Too many failed sign-ins. Retry in <b class="mono" data-until="' + m.until + '"></b> or ask an Admin to unlock it.</p></div><div class="df"><button type="button" class="btn btn-primary" data-act="close" data-autofocus>OK</button></div>';
+  }
+  return '<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="mh">' + x + '</div></div>';
+}
+</script>
+<script>
+/* FR-1 prototype kit: shared state, actions, routing, and the variant switcher.
+   Each variant defines window.V = { id, render(S, P) } before this script runs. */
+(function () {
+  'use strict';
+  const VARIANTS = [
+    ['a', 'Ledger', 'variant-a.html'],
+    ['b', 'Night Watch', 'variant-b.html'],
+    ['c', 'Big Touch', 'variant-c.html'],
+  ];
+  const SCREENS = [
+    ['signin', 'Sign in'],
+    ['activate', 'Activate Kiosk'],
+    ['kiosk', 'Kiosk (locked)'],
+    ['settings', 'Kiosk settings'],
+    ['compliance', 'DO 003 checklist'],
+    ['operators', 'Operators'],
+    ['audit', 'Audit Log'],
+  ];
+  const ADMIN_ONLY = ['compliance', 'operators', 'audit'];
+  const LOCK_STEPS = [30, 120, 300, 900];
+  const KEY = 'fr1-proto-state-v3';
+
+  const SETTINGS = [
+    { key: 'similarity', group: 'Recognition', label: 'Similarity threshold', type: 'range', min: 0.3, max: 0.8, step: 0.01, unit: '', help: 'Higher is stricter. Example value until the model is calibrated.' },
+    { key: 'antispoof', group: 'Recognition', label: 'Anti-spoofing threshold', type: 'range', min: 0.5, max: 0.99, step: 0.01, unit: '', help: 'Higher rejects more photo and screen attacks. Example value.' },
+    { key: 'stability', group: 'Recognition', label: 'Stability lock', type: 'range', min: 0.5, max: 1.0, step: 0.1, unit: 's', help: 'How long a face holds steady before recognition runs.' },
+    { key: 'cooldown', group: 'Timing', label: 'Per-person cooldown', type: 'number', min: 10, max: 600, step: 5, unit: 's', help: 'Repeat scans inside this window are ignored. Default 60 s.' },
+    { key: 'undo', group: 'Timing', label: 'Guard Undo window', type: 'number', min: 5, max: 120, step: 5, unit: 's', help: 'How long a Guard can undo a logged scan. Default 30 s.' },
+    { key: 'photo', group: 'Display and day boundary', label: 'Show enrolled photo on Kiosk', type: 'toggle', help: 'Default on.' },
+    { key: 'rollover', group: 'Display and day boundary', label: 'Day-boundary rollover', type: 'time', help: 'Default 04:00. Open sessions from the prior day become missed checkout.' },
+  ];
+  const DEFAULT_SETTINGS = { similarity: 0.5, antispoof: 0.8, stability: 0.7, cooldown: 60, undo: 30, photo: true, rollover: '04:00' };
+  const PERMS = [
+    ['activateKiosk', 'Activate Kiosks'],
+    ['manualCheckIn', 'Manual Check-In'],
+    ['visitors', 'Register walk-in Visitors'],
+    ['reports', 'View Reports'],
+  ];
+  const MODE_REASONS = ['Shift change', 'Dismissal rush', 'Morning entry rush', 'Other'];
+
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const now = () => Date.now();
+  const pad = (n) => String(n).padStart(2, '0');
+  const hhmm = (d) => pad(d.getHours()) + ':' + pad(d.getMinutes());
+  const utc = (ms) => {
+    const d = new Date(ms);
+    return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds()) + ' UTC';
+  };
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const mmss = (sec) => Math.floor(sec / 60) + ':' + pad(Math.max(0, sec % 60));
+  const fmt = (key, v) => {
+    const m = SETTINGS.find((s) => s.key === key);
+    if (!m) return String(v);
+    if (m.type === 'toggle') return v ? 'On' : 'Off';
+    if (m.type === 'range' && m.unit === '') return Number(v).toFixed(2);
+    if (m.type === 'range') return Number(v).toFixed(1) + ' s';
+    if (m.type === 'number') return v + ' s';
+    return String(v);
+  };
+
+  function seed() {
+    const t0 = Date.UTC(2026, 11, 4, 22, 5, 11);
+    return {
+      user: null,
+      viewAs: 'admin',
+      screen: 'signin',
+      signin: { failures: 0, lockUntil: 0, lockStep: 0, error: '' },
+      lastActivity: now(),
+      gate: {
+        enforced: true,
+        items: [
+          { id: 'pia', label: 'Privacy Impact Assessment completed', done: true, date: '2026-11-18', ref: 'PIA-2026-014' },
+          { id: 'registry', label: 'DepEd AI Registry logged', done: true, date: '2026-11-20', ref: 'Registry ref 0412' },
+          { id: 'notice', label: 'RA 10173 privacy notice and non-biometric opt-out active', done: true, date: '2026-11-21', ref: 'Notice posted at entrances' },
+          { id: 'oversight', label: 'Human oversight attested', done: true, date: '2026-11-21', ref: 'Signed by school head' },
+        ],
+      },
+      cameraDenied: false,
+      kiosks: [
+        { id: 'main', name: 'Main Entrance', active: null },
+        { id: 'annex', name: 'Annex Exit', active: { by: 'D. Lim', since: '06:12', device: 'Tablet by the annex door' } },
+        { id: 'library', name: 'Library Lobby', active: null },
+      ],
+      cameras: ['USB Camera 1080p', 'Integrated Webcam'],
+      draft: { kiosk: 'main', camera: 'USB Camera 1080p', mode: 'Auto', lock: 'Attended' },
+      kiosk: null,
+      flash: null,
+      settings: clone(DEFAULT_SETTINGS),
+      draftSettings: clone(DEFAULT_SETTINGS),
+      draftGate: null,
+      operators: [
+        { id: 'op1', name: 'Ana Reyes', username: 'areyes', role: 'Admin', pin: true, lockUntil: 0, lockStep: 0, perms: { activateKiosk: true, manualCheckIn: true, visitors: true, reports: true } },
+        { id: 'op2', name: 'Ben Cruz', username: 'bcruz', role: 'Registrar', pin: false, lockUntil: 0, lockStep: 0, perms: { activateKiosk: false, manualCheckIn: true, visitors: false, reports: true } },
+        { id: 'op3', name: 'Carla Dizon', username: 'cdizon', role: 'Guard', pin: true, lockUntil: now() + 110000, lockStep: 2, perms: { activateKiosk: true, manualCheckIn: true, visitors: true, reports: false } },
+        { id: 'op4', name: 'Dan Lim', username: 'dlim', role: 'Guard', pin: true, lockUntil: 0, lockStep: 0, perms: { activateKiosk: true, manualCheckIn: true, visitors: true, reports: false } },
+      ],
+      audit: [
+        { ts: t0 + 3600e3 * 2.1, actor: 'Ana Reyes', action: 'Operator unlocked', target: 'bcruz', reason: 'Verified identity in person at the registrar office', before: { lockout: '5m step' }, after: { lockout: 'none' } },
+        { ts: t0 + 3600e3, actor: 'Ana Reyes', action: 'DO 003 checklist attested', target: 'Institution Profile', reason: 'Human oversight sign-off received from school head', before: { oversight: 'not attested' }, after: { oversight: 'attested 2026-11-21' } },
+        { ts: t0, actor: 'Ana Reyes', action: 'Kiosk settings changed', target: 'All Kiosks', reason: 'Lunch exit queue was backing up at the annex', before: { cooldown: '90 s' }, after: { cooldown: '60 s' } },
+      ],
+      reauthFailures: 0,
+      reauthLockUntil: 0,
+      step: 0,
+      modal: null,
+      toast: '',
+    };
+  }
+
+  let S;
+  try { S = JSON.parse(sessionStorage.getItem(KEY)) || seed(); } catch (e) { S = seed(); }
+  S.modal = null; S.toast = '';
+  if (!S.signin) S = seed();
+  function save() { try { const c = Object.assign({}, S, { modal: null, toast: '' }); sessionStorage.setItem(KEY, JSON.stringify(c)); } catch (e) { /* storage blocked: prototype still works */ } }
+
+  const me = () => S.operators.find((o) => o.username === S.user) || null;
+  const role = () => (me() ? me().role : S.viewAs === 'guard' ? 'Guard' : 'Admin');
+  const isAdmin = () => role() === 'Admin';
+  const gateBlocked = () => S.gate.enforced && S.gate.items.some((i) => !i.done);
+  const kioskById = (id) => S.kiosks.find((k) => k.id === id);
+  const activeCount = () => S.kiosks.filter((k) => k.active).length;
+
+  function audit(action, target, reason, before, after) {
+    S.audit.unshift({ ts: now(), actor: me() ? me().name : 'Ana Reyes', action, target, reason, before, after });
+  }
+
+  function diffSettings() {
+    return SETTINGS.filter((m) => String(S.settings[m.key]) !== String(S.draftSettings[m.key])).map((m) => ({ key: m.key, label: m.label, before: fmt(m.key, S.settings[m.key]), after: fmt(m.key, S.draftSettings[m.key]) }));
+  }
+  function diffGate() {
+    if (!S.draftGate) return [];
+    const out = [];
+    if (S.draftGate.enforced !== S.gate.enforced) out.push({ key: 'enforced', label: 'Enforce DO 003 Compliance Gate', before: S.gate.enforced ? 'On' : 'Off', after: S.draftGate.enforced ? 'On' : 'Off' });
+    S.draftGate.items.forEach((it, i) => {
+      const o = S.gate.items[i];
+      const d = (x) => (x.done ? 'attested ' + (x.date || '(no date)') + ' · ' + (x.ref || '(no reference)') : 'not attested');
+      if (d(o) !== d(it)) out.push({ key: it.id, label: it.label, before: d(o), after: d(it) });
+    });
+    return out;
+  }
+
+  function signInAs(username) {
+    S.user = username;
+    S.lastActivity = now();
+  }
+  function ensureUser(screen) {
+    if (screen === 'signin' || S.user) return;
+    signInAs(S.viewAs === 'guard' ? 'dlim' : 'areyes');
+  }
+  function ensureKiosk() {
+    if (S.kiosk) return;
+    const k = kioskById(S.draft.kiosk);
+    if (!k || (k.active && k.active.device !== 'This browser')) S.draft.kiosk = 'main';
+    startKiosk(true);
+  }
+  function startKiosk(silent) {
+    const k = kioskById(S.draft.kiosk);
+    const d = new Date();
+    const end = new Date(d.getTime() + 16 * 3600e3);
+    k.active = { by: me() ? me().name : 'D. Lim', since: hhmm(d), device: 'This browser' };
+    S.kiosk = { id: k.id, name: k.name, camera: S.draft.camera, mode: S.draft.mode, lock: S.draft.lock, started: hhmm(d), ends: hhmm(end), fsLost: false };
+    if (!silent) {
+      try {
+        const el = document.documentElement;
+        if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
+      } catch (e) { /* fullscreen blocked */ }
+    }
+  }
+  function endKiosk() {
+    if (!S.kiosk) return;
+    const k = kioskById(S.kiosk.id);
+    if (k) k.active = null;
+    const name = S.kiosk.name;
+    S.kiosk = null;
+    try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { /* ignore */ }
+    toast(name + ' closed. Its Kiosk session is signed out.');
+  }
+
+  let toastTimer;
+  function toast(msg) {
+    S.toast = msg;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { S.toast = ''; render(); }, 4200);
+  }
+
+  function go(screen, push) {
+    if (!SCREENS.some((s) => s[0] === screen)) screen = 'signin';
+    ensureUser(screen);
+    if (screen === 'kiosk') ensureKiosk();
+    S.screen = screen;
+    S.modal = null;
+    S.flash = null;
+    if (push !== false && location.hash !== '#' + screen) history.replaceState(null, '', '#' + screen);
+    render();
+    const main = document.querySelector('[data-main]');
+    if (main) main.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+
+  function openReauth(purpose, extra) {
+    const op = me() || S.operators[3];
+    S.modal = Object.assign({ type: 'reauth', purpose, method: op.pin ? 'pin' : 'password', pin: '', error: '' }, extra || {});
+    render();
+  }
+  function reauthCheck(secret) {
+    const m = S.modal;
+    if (now() < S.reauthLockUntil) return;
+    const bad = m.method === 'pin' ? !/^\d{6}$/.test(secret) || secret === '000000' : !secret || secret === 'wrong';
+    if (bad) {
+      S.reauthFailures++;
+      m.pin = '';
+      if (S.reauthFailures >= 5) {
+        const op = me();
+        const step = LOCK_STEPS[Math.min(op ? op.lockStep : 0, 3)];
+        S.reauthLockUntil = now() + step * 1000;
+        if (op) { op.lockStep++; op.lockUntil = S.reauthLockUntil; }
+        S.reauthFailures = 0;
+        m.error = '';
+      } else {
+        m.error = (m.method === 'pin' ? 'That PIN is wrong.' : 'That password is wrong.') + ' ' + (5 - S.reauthFailures) + ' tries left before lockout.';
+      }
+      render();
+      return;
+    }
+    S.reauthFailures = 0;
+    const purpose = m.purpose;
+    if (purpose === 'exit') { S.modal = null; endKiosk(); go('activate'); return; }
+    if (purpose === 'mode') { S.modal = { type: 'mode', mode: S.kiosk.mode, reason: '' }; render(); return; }
+    if (purpose === 'fullscreen') { S.modal = null; S.kiosk.fsLost = false; endKiosk(); go('activate'); return; }
+    if (purpose === 'rail') { S.modal = null; toast(m.action + ' opened after re-authentication. Its screen arrives with Spec 3.'); render(); return; }
+    S.modal = null; render();
+  }
+
+  const A = {
+    go: (arg) => go(arg),
+    signout: () => { S.user = null; S.modal = null; endKiosk(); S.toast = ''; go('signin'); },
+    viewAs: (arg) => { S.viewAs = arg; S.user = null; ensureUser('x'); go(S.screen === 'signin' ? 'signin' : S.screen); },
+    draft: (arg) => { const [k, v] = arg.split(':'); S.draft[k] = v; S.flash = null; render(); },
+    launch: () => {
+      S.flash = null;
+      if (role() === 'Registrar') { S.flash = { type: 'rbac' }; return render(); }
+      if (gateBlocked()) { S.flash = { type: 'gate' }; return render(); }
+      if (S.cameraDenied) { S.flash = { type: 'camera' }; return render(); }
+      const k = kioskById(S.draft.kiosk);
+      if (k.active && k.active.device !== 'This browser') { S.modal = { type: 'takeover', kiosk: k.id }; return render(); }
+      startKiosk(false); go('kiosk');
+    },
+    takeover: () => {
+      const k = kioskById(S.modal.kiosk);
+      const prev = k.active;
+      k.active = null; S.modal = null;
+      startKiosk(false);
+      toast('Took over ' + k.name + '. The session on "' + prev.device + '" was signed out.');
+      go('kiosk');
+    },
+    camretry: () => {
+      const sel = document.querySelector('[data-camselect]');
+      if (sel) S.draft.camera = sel.value;
+      if (S.kiosk) S.kiosk.camera = S.draft.camera;
+      S.cameraDenied = false; S.flash = null;
+      toast('Camera connected: ' + S.draft.camera + '.');
+      render();
+    },
+    exit: () => openReauth('exit'),
+    mode: () => openReauth('mode'),
+    rail: (arg) => {
+      if (S.kiosk && S.kiosk.lock === 'Unattended') return openReauth('rail', { action: arg });
+      toast(arg + ' opens right away in Attended mode. Its screen arrives with Spec 3.'); render();
+    },
+    method: (arg) => { S.modal.method = arg; S.modal.error = ''; S.modal.pin = ''; render(); },
+    pinkey: (arg) => {
+      const m = S.modal; if (!m || now() < S.reauthLockUntil) return;
+      if (arg === 'back') m.pin = m.pin.slice(0, -1);
+      else if (m.pin.length < 6) m.pin += arg;
+      m.error = m.pin.length ? '' : m.error;
+      if (m.pin.length === 6) { render(); setTimeout(() => reauthCheck(m.pin), 180); return; }
+      render();
+    },
+    pickmode: (arg) => { S.modal.mode = arg; render(); },
+    pickreason: (arg) => { S.modal.reason = arg; render(); },
+    applymode: () => {
+      const m = S.modal; if (!m.reason) { m.error = 'Pick a reason first.'; return render(); }
+      const before = S.kiosk.mode;
+      if (before !== m.mode) { S.kiosk.mode = m.mode; S.draft.mode = m.mode; audit('Kiosk mode changed', S.kiosk.name, m.reason, { mode: before }, { mode: m.mode }); toast(S.kiosk.name + ' now runs in ' + m.mode + ' mode.'); }
+      S.modal = null; render();
+    },
+    close: () => { S.modal = null; render(); },
+    discard: (arg) => { if (arg === 'settings') S.draftSettings = clone(S.settings); else S.draftGate = null; render(); },
+    savesettings: () => { const d = diffSettings(); if (!d.length) return; S.modal = { type: 'reason', kind: 'settings', diff: d, error: '' }; render(); },
+    savegate: () => { const d = diffGate(); if (!d.length) return; S.modal = { type: 'reason', kind: 'gate', diff: d, error: '' }; render(); },
+    unlock: (arg) => {
+      const op = S.operators.find((o) => o.id === arg);
+      S.modal = { type: 'reason', kind: 'unlock', op: arg, diff: [{ key: 'lock', label: op.name + ' lockout', before: 'locked (' + mmss(Math.ceil((op.lockUntil - now()) / 1000)) + ' left)', after: 'unlocked, failure count reset' }], error: '' };
+      render();
+    },
+    perm: (arg) => {
+      const [id, p] = arg.split(':');
+      const op = S.operators.find((o) => o.id === id);
+      const label = PERMS.find((x) => x[0] === p)[1];
+      S.modal = { type: 'reason', kind: 'perm', op: id, perm: p, diff: [{ key: p, label: op.name + ' · ' + label, before: op.perms[p] ? 'allowed' : 'denied', after: op.perms[p] ? 'denied' : 'allowed' }], error: '' };
+      render();
+    },
+    scenario: (arg) => {
+      if (arg === 'gate') { const it = S.gate.items[3]; it.done = !it.done; S.draftGate = null; }
+      if (arg === 'camera') S.cameraDenied = !S.cameraDenied;
+      if (arg === 'fullscreen' && S.kiosk) S.kiosk.fsLost = !S.kiosk.fsLost;
+      if (arg === 'reset') { S = seed(); save(); return go('signin'); }
+      S.flash = null; render();
+    },
+    returnfs: () => {
+      S.kiosk.fsLost = false;
+      try { document.documentElement.requestFullscreen().catch(() => {}); } catch (e) { /* ignore */ }
+      render();
+    },
+    leavefs: () => openReauth('fullscreen'),
+    dismiss: () => { S.flash = null; render(); },
+    step: (arg) => { S.step = Number(arg); S.flash = null; render(); const m = document.querySelector('[data-main]'); if (m) m.focus({ preventScroll: true }); },
+    bump: (arg) => {
+      const [k, d] = arg.split(':');
+      const m = SETTINGS.find((x) => x.key === k);
+      const v = Math.round((Number(S.draftSettings[k]) + Number(d)) * 100) / 100;
+      S.draftSettings[k] = Math.min(m.max, Math.max(m.min, v));
+      render();
+    },
+    togglesw: () => { const p = document.getElementById('proto-sw'); if (p) p.toggleAttribute('data-open'); },
+  };
+
+  const FORMS = {
+    signin: (fd) => {
+      const st = S.signin;
+      if (now() < st.lockUntil) return;
+      const u = (fd.get('username') || '').trim().toLowerCase();
+      const p = fd.get('password') || '';
+      const op = S.operators.find((o) => o.username === u);
+      if (!op || !p || p === 'wrong') {
+        st.failures++;
+        st.error = 'Wrong username or password.';
+        if (st.failures >= 5) {
+          st.lockUntil = now() + LOCK_STEPS[Math.min(st.lockStep, 3)] * 1000;
+          st.lockStep++; st.failures = 0; st.error = '';
+        }
+        return render();
+      }
+      if (op.lockUntil > now()) { st.error = ''; S.modal = { type: 'oplocked', until: op.lockUntil }; return render(); }
+      st.failures = 0; st.lockStep = 0; st.error = '';
+      signInAs(op.username);
+      S.viewAs = op.role === 'Guard' ? 'guard' : 'admin';
+      go(op.role === 'Guard' ? 'activate' : 'settings');
+    },
+    reauth: (fd) => reauthCheck(String(fd.get('secret') || '')),
+    reason: (fd) => {
+      const r = String(fd.get('reason') || '').trim();
+      const m = S.modal;
+      if (r.length < 5) { m.error = 'A reason is required (at least 5 characters).'; return render(); }
+      const before = {}, after = {};
+      m.diff.forEach((d) => { before[d.key] = d.before; after[d.key] = d.after; });
+      if (m.kind === 'settings') {
+        S.settings = clone(S.draftSettings);
+        audit('Kiosk settings changed', 'All Kiosks', r, before, after);
+        toast('Saved. ' + activeCount() + ' active Kiosks picked up the change. Logged in the Audit Log.');
+      } else if (m.kind === 'gate') {
+        S.gate = clone(S.draftGate); S.draftGate = null;
+        audit('DO 003 checklist updated', 'Institution Profile', r, before, after);
+        toast('Checklist saved and logged in the Audit Log.');
+      } else if (m.kind === 'unlock') {
+        const op = S.operators.find((o) => o.id === m.op); op.lockUntil = 0; op.lockStep = 0;
+        audit('Operator unlocked', op.username, r, before, after);
+        toast(op.name + ' can sign in again.');
+      } else if (m.kind === 'perm') {
+        const op = S.operators.find((o) => o.id === m.op); op.perms[m.perm] = !op.perms[m.perm];
+        audit('Operator permission changed', op.username, r, before, after);
+        toast('Permission updated for ' + op.name + '.');
+      }
+      S.modal = null; render();
+    },
+  };
+
+  function setPath(path, value) {
+    const parts = path.split('.');
+    let o = S;
+    for (let i = 0; i < parts.length - 1; i++) o = o[parts[i]];
+    o[parts[parts.length - 1]] = value;
+  }
+  function onBind(el) {
+    const path = el.getAttribute('data-bind');
+    if (path.startsWith('draftGate') && !S.draftGate) S.draftGate = clone(S.gate);
+    let v = el.type === 'checkbox' ? el.checked : el.value;
+    if (el.type === 'range' || el.type === 'number') v = Number(v);
+    setPath(path, v);
+    const key = path.split('.').pop();
+    document.querySelectorAll('[data-out="' + path + '"]').forEach((o) => (o.textContent = fmt(key, v)));
+    refreshDirty();
+  }
+  function refreshDirty() {
+    const ds = diffSettings(), dg = diffGate();
+    document.querySelectorAll('[data-field]').forEach((f) => {
+      const k = f.getAttribute('data-field');
+      f.classList.toggle('is-changed', ds.some((d) => d.key === k) || dg.some((d) => d.key === k));
+    });
+    document.querySelectorAll('[data-dirty]').forEach((b) => {
+      const n = b.getAttribute('data-dirty') === 'settings' ? ds.length : dg.length;
+      b.hidden = n === 0;
+      b.querySelectorAll('[data-dirtycount]').forEach((c) => (c.textContent = n + (n === 1 ? ' unsaved change' : ' unsaved changes')));
+    });
+  }
+
+  function tick() {
+    let rerender = false;
+    document.querySelectorAll('[data-until]').forEach((el) => {
+      const left = Math.ceil((Number(el.getAttribute('data-until')) - now()) / 1000);
+      if (left <= 0) rerender = true;
+      el.textContent = mmss(Math.max(0, left));
+    });
+    document.querySelectorAll('[data-clock]').forEach((el) => (el.textContent = hhmm(new Date())));
+    if (rerender) {
+      S.operators.forEach((o) => { if (o.lockUntil && o.lockUntil <= now()) o.lockUntil = 0; });
+      render();
+    }
+  }
+
+  function renderSwitcher() {
+    let sw = document.getElementById('proto-sw');
+    const open = sw ? sw.hasAttribute('data-open') : false;
+    if (!sw) { sw = document.createElement('nav'); sw.id = 'proto-sw'; sw.setAttribute('aria-label', 'Prototype controls'); document.body.appendChild(sw); }
+    const hash = '#' + S.screen;
+    const vlinks = VARIANTS.map(([id, name, file]) => id === window.V.id
+      ? '<span class="psw-v is-on" aria-current="page" title="' + name + '">' + id.toUpperCase() + '</span>'
+      : '<a class="psw-v" href="' + file + hash + '" title="' + name + '">' + id.toUpperCase() + '</a>').join('');
+    const slinks = SCREENS.map(([id, label]) => '<button type="button" class="psw-s' + (S.screen === id ? ' is-on' : '') + '" data-act="go" data-arg="' + id + '">' + label + '</button>').join('');
+    const chk = (on) => (on ? '<span class="psw-chk is-on" aria-hidden="true">on</span>' : '<span class="psw-chk" aria-hidden="true">off</span>');
+    sw.innerHTML =
+      '<div class="psw-bar"><span class="psw-tag">FR-1</span>' + vlinks +
+      '<button type="button" class="psw-more" data-act="togglesw" aria-expanded="' + open + '" aria-controls="psw-panel">Screens</button></div>' +
+      '<div class="psw-panel" id="psw-panel"><div class="psw-h">Jump to screen</div><div class="psw-grid">' + slinks + '</div>' +
+      '<div class="psw-h">View as</div><div class="psw-row">' +
+      '<button type="button" class="psw-s' + (role() !== 'Guard' ? ' is-on' : '') + '" data-act="viewAs" data-arg="admin">Admin</button>' +
+      '<button type="button" class="psw-s' + (role() === 'Guard' ? ' is-on' : '') + '" data-act="viewAs" data-arg="guard">Guard</button></div>' +
+      '<div class="psw-h">Scenarios</div>' +
+      '<button type="button" class="psw-t" data-act="scenario" data-arg="gate">' + chk(!S.gate.items[3].done) + 'Checklist item missing</button>' +
+      '<button type="button" class="psw-t" data-act="scenario" data-arg="camera">' + chk(S.cameraDenied) + 'Camera denied</button>' +
+      (S.kiosk ? '<button type="button" class="psw-t" data-act="scenario" data-arg="fullscreen">' + chk(S.kiosk.fsLost) + 'Fullscreen exited (Esc)</button>' : '') +
+      '<p class="psw-note">Demo: password <code>wrong</code> or PIN <code>000000</code> fails. Users: areyes (Admin), dlim (Guard), cdizon (locked).</p>' +
+      '<div class="psw-row"><a class="psw-s" href="compare.html">Compare all</a><button type="button" class="psw-s" data-act="scenario" data-arg="reset">Reset demo</button></div></div>';
+    if (open) sw.setAttribute('data-open', ''); else sw.removeAttribute('data-open');
+  }
+
+  let lastModalType = null;
+  function render() {
+    const a = document.activeElement;
+    const focusId = a && a.id && a.closest && !a.closest('#proto-sw') ? a.id : null;
+    let selStart = null;
+    try { selStart = a && a.selectionStart; } catch (e) { selStart = null; }
+    const app = document.getElementById('app');
+    app.innerHTML = window.V.render(S, P);
+    renderSwitcher();
+    document.body.setAttribute('data-screen', S.screen);
+    const modalType = S.modal ? S.modal.type + (S.modal.method || '') : null;
+    if (modalType && modalType !== lastModalType) {
+      const t = app.querySelector('[data-autofocus]') || app.querySelector('[role="dialog"] button, [role="dialog"] input');
+      if (t) t.focus();
+    } else if (focusId) {
+      const el = document.getElementById(focusId);
+      if (el) { el.focus(); try { if (selStart != null) el.setSelectionRange(selStart, selStart); } catch (e) { /* not text */ } }
+    }
+    lastModalType = modalType;
+    refreshDirty();
+    tick();
+    save();
+  }
+
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-act]');
+    if (!t) return;
+    if (t.tagName === 'A') e.preventDefault();
+    S.lastActivity = now();
+    const fn = A[t.getAttribute('data-act')];
+    if (fn) fn(t.getAttribute('data-arg') || '');
+  });
+  document.addEventListener('submit', (e) => {
+    const f = e.target.closest('[data-form]');
+    if (!f) return;
+    e.preventDefault();
+    S.lastActivity = now();
+    FORMS[f.getAttribute('data-form')](new FormData(f));
+  });
+  document.addEventListener('input', (e) => { if (e.target.matches('[data-bind]')) onBind(e.target); });
+  document.addEventListener('change', (e) => {
+    if (e.target.matches('[data-bind]')) { onBind(e.target); if (e.target.type === 'checkbox') render(); }
+    if (e.target.matches('[data-draft]')) { S.draft[e.target.getAttribute('data-draft')] = e.target.value; render(); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && S.modal && S.modal.type !== 'reauth') { S.modal = null; render(); }
+    if (e.key === 'Escape') { const p = document.getElementById('proto-sw'); if (p) p.removeAttribute('data-open'); }
+  });
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && S.kiosk && S.screen === 'kiosk') { S.kiosk.fsLost = true; render(); }
+  });
+  window.addEventListener('hashchange', () => go(location.hash.slice(1) || 'signin', false));
+
+  const ICONS = {
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
+    camera: '<path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/>',
+    kiosk: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+    sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.5 3.3-5.5 6.5-5.5s5.9 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.7 3.2 2.5 3.5 5.2"/>',
+    book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6"/>',
+    exit: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
+    alert: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5v.01"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    link: '<path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r=".8"/>',
+    undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    idcard: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16c.5-1.6 1.7-2.4 3.2-2.4s2.7.8 3.2 2.4M14.5 10h4M14.5 13.5h3"/>',
+    visitor: '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.6-3.5 3.3-5.5 6.5-5.5 1.4 0 2.6.3 3.7 1M18 14v6M15 17h6"/>',
+    refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/>',
+    key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
+    swap: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+    expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    back: '<path d="M15 5l-7 7 7 7"/>',
+    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  };
+  const MODES = [
+    ['Auto', 'Opens a session, or closes the open one.'],
+    ['Check-In', 'Entry only. Opens a new session.'],
+    ['Check-Out', 'Exit only. Closes an open session.'],
+  ];
+  const LOCKS = [
+    ['Attended', 'A Guard stands at the Kiosk. Undo, Manual Check-In, and Visitor registration open right away.'],
+    ['Unattended', 'No Guard nearby. Every Guard action asks for a password or PIN first.'],
+  ];
+  const reauthCopy = (m) => ({
+    exit: ['Exit Kiosk', 'Leaving fullscreen ends this Kiosk session. Confirm it is you.'],
+    mode: ['Change Kiosk mode', 'Mode changes need an Operator. Confirm it is you.'],
+    rail: [m.action || 'Guard action', 'This Kiosk is Unattended, so Guard actions need an Operator.'],
+    fullscreen: ['Exit Kiosk', 'Confirm it is you to close the Kiosk session.'],
+  }[m.purpose] || ['Confirm it is you', '']);
+
+  const P = {
+    SCREENS, SETTINGS, PERMS, MODE_REASONS, ADMIN_ONLY, LOCK_STEPS, MODES, LOCKS, reauthCopy,
+    icon: (n, cls) => '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICONS[n] || '') + '</svg>',
+    reauthLocked: () => S.reauthLockUntil > now(),
+    esc, fmt, utc, mmss, me, role, isAdmin, gateBlocked, kioskById, activeCount, diffSettings, diffGate, now,
+    attr: (o) => Object.entries(o).map(([k, v]) => k + '="' + esc(v) + '"').join(' '),
+    canSee: (screen) => (ADMIN_ONLY.includes(screen) ? isAdmin() : true),
+    nav: () => SCREENS.filter(([id]) => id !== 'signin').filter(([id]) => isAdmin() || !ADMIN_ONLY.includes(id)),
+    idleUntil: () => S.lastActivity + 30 * 60e3,
+  };
+  window.P = P;
+
+  setInterval(tick, 1000);
+  go(location.hash.slice(1) || S.screen || 'signin', true);
+})();
+
+</script>
+</body>
+</html>
