@@ -9,7 +9,12 @@ The repository holds planning docs only right now (no backend, frontend, or Comp
 
 ## Commands
 
-No build, test, or lint commands exist yet because the repository contains docs only.
+Worktree environment setup (run inside a linked worktree, also configured as the T3 Code `Setup Worktree` script):
+
+- `bash scripts/setup-worktree.sh`: creates or reuses a disposable per-worktree `pgvector/pgvector:0.8.7-pg18` Docker container on an isolated localhost port, enables `vector` in `facerecog_dev` and `facerecog_test`, writes worktree-local `DATABASE_URL`, `TEST_DATABASE_URL`, `APP_PORT`, and `WEB_PORT` into `.env`, and installs SPA dependencies when present.
+- `bash scripts/prune-worktree-envs.sh [--drop|--current|--all]`: lists or removes disposable worktree PostgreSQL containers after worktrees are deleted.
+
+No application build, test, or lint commands exist yet because scaffolding has not landed.
 
 When scaffolding lands, record the exact CI-verified commands here for:
 
