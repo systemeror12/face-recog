@@ -93,14 +93,35 @@ if docker inspect "$container" >/dev/null 2>&1; then
   container_running_port=$(docker inspect --format '{{(index (index .HostConfig.PortBindings "5432/tcp") 0).HostPort}}' "$container" 2>/dev/null || true)
 fi
 
-if [[ -n "$container_running_port" ]] && [[ "$container_running_port" =~ ^[0-9]+$ ]]; then
+is_worktree_port() {
+  local p="$1"
+  [[ "$p" =~ ^[0-9]+$ ]] && (( p >= 20000 && p <= 65000 ))
+}
+
+if [[ -n "$container_running_port" ]] && is_worktree_port "$container_running_port"; then
   pg_port="$container_running_port"
-  app_port="${existing_app_port:-$((pg_port + 1))}"
-  web_port="${existing_web_port:-$((pg_port + 2))}"
-elif [[ "$existing_pg_port" =~ ^[0-9]+$ ]] && ! port_in_use "$existing_pg_port"; then
+  if is_worktree_port "$existing_app_port"; then
+    app_port="$existing_app_port"
+  else
+    app_port=$((pg_port + 1))
+  fi
+  if is_worktree_port "$existing_web_port"; then
+    web_port="$existing_web_port"
+  else
+    web_port=$((pg_port + 2))
+  fi
+elif is_worktree_port "$existing_pg_port" && ! port_in_use "$existing_pg_port"; then
   pg_port="$existing_pg_port"
-  app_port="${existing_app_port:-$((pg_port + 1))}"
-  web_port="${existing_web_port:-$((pg_port + 2))}"
+  if is_worktree_port "$existing_app_port" && ! port_in_use "$existing_app_port"; then
+    app_port="$existing_app_port"
+  else
+    app_port=$((pg_port + 1))
+  fi
+  if is_worktree_port "$existing_web_port" && ! port_in_use "$existing_web_port"; then
+    web_port="$existing_web_port"
+  else
+    web_port=$((pg_port + 2))
+  fi
 else
   slot=$(($(printf '%s' "$slug" | cksum | awk '{print $1}') % 500))
   pg_port=""
