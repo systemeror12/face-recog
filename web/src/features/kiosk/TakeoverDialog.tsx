@@ -36,14 +36,14 @@ export function TakeoverDialog({ kioskName, session, busy, onConfirm, onCancel }
         <Button variant="ghost" size="lg" autoFocus onClick={onCancel} disabled={busy}>
           Leave it running
         </Button>
-        <Button
-          size="lg"
-          className="border-blocked bg-blocked text-white hover:bg-blocked hover:opacity-90"
+        <button
+          type="button"
+          className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-blocked bg-blocked px-4 text-sm font-medium leading-none whitespace-nowrap text-white shadow-xs transition-colors hover:opacity-90 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100"
           onClick={onConfirm}
           disabled={busy}
         >
           {busy ? "Taking over…" : "Take over"}
-        </Button>
+        </button>
       </div>
     </ModalFrame>
   );
