@@ -7,7 +7,7 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 
-use crate::settings::compliance::{self, Do003GateBlocked};
+use crate::settings::compliance::{self, ComplianceGateBlocked};
 
 /// Errors returned by HTTP handlers.
 #[derive(Debug, thiserror::Error)]
@@ -31,7 +31,7 @@ pub enum AppError {
     /// The enforced DepEd DO 003 Compliance Gate blocked `Kiosk` activation.
     /// The body lists the incomplete items and links to the checklist.
     #[error(transparent)]
-    ComplianceGate(#[from] Do003GateBlocked),
+    ComplianceGate(#[from] ComplianceGateBlocked),
     #[error("service unavailable")]
     Unavailable,
     #[error("database error: {0}")]

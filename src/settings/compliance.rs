@@ -46,7 +46,7 @@ pub const MAX_REFERENCE_CHARS: usize = 200;
 /// One DepEd DO 003 checklist item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Do003Item {
+pub enum ComplianceItem {
     /// Privacy Impact Assessment completed.
     PiaCompleted,
     /// Face recognition use logged in the DepEd AI Registry.
@@ -57,9 +57,9 @@ pub enum Do003Item {
     HumanOversightAttested,
 }
 
-impl Do003Item {
+impl ComplianceItem {
     /// Every item, in checklist order.
-    pub const ALL: [Do003Item; 4] = [
+    pub const ALL: [ComplianceItem; 4] = [
         Self::PiaCompleted,
         Self::AiRegistryLogged,
         Self::PrivacyNoticeOptOutActive,
@@ -106,16 +106,16 @@ pub struct Attestation {
 
 /// The four checklist items. A missing item is incomplete.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Do003Checklist(BTreeMap<Do003Item, Attestation>);
+pub struct ComplianceChecklist(BTreeMap<ComplianceItem, Attestation>);
 
-impl Do003Checklist {
+impl ComplianceChecklist {
     /// Reads the stored checklist. Unknown keys, malformed items, and blank
     /// references are dropped, so they count as incomplete.
     pub fn from_stored(value: &Value) -> Self {
         let mut items = BTreeMap::new();
         if let Some(object) = value.as_object() {
             for (key, stored) in object {
-                let Some(item) = Do003Item::from_key(key) else {
+                let Some(item) = ComplianceItem::from_key(key) else {
                     continue;
                 };
                 match serde_json::from_value::<Attestation>(stored.clone()) {
@@ -139,13 +139,13 @@ impl Do003Checklist {
         )
     }
 
-    pub fn get(&self, item: Do003Item) -> Option<&Attestation> {
+    pub fn get(&self, item: ComplianceItem) -> Option<&Attestation> {
         self.0.get(&item)
     }
 
     /// Items without an attestation, in checklist order.
-    pub fn incomplete_items(&self) -> Vec<Do003Item> {
-        Do003Item::ALL
+    pub fn incomplete_items(&self) -> Vec<ComplianceItem> {
+        ComplianceItem::ALL
             .into_iter()
             .filter(|item| !self.0.contains_key(item))
             .collect()
@@ -158,25 +158,25 @@ impl Do003Checklist {
 
 /// Whether `Kiosk` activation may proceed under the DO 003 Compliance Gate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Do003GateStatus {
+pub struct ComplianceGateStatus {
     /// `do003_gate_enforced` on the `Institution Profile`.
     pub enforced: bool,
     /// Items still missing, whether or not the gate is enforced.
-    pub incomplete_items: Vec<Do003Item>,
+    pub incomplete_items: Vec<ComplianceItem>,
 }
 
-impl Do003GateStatus {
+impl ComplianceGateStatus {
     /// True when the gate is off or every item is attested.
     pub fn passes(&self) -> bool {
         !self.enforced || self.incomplete_items.is_empty()
     }
 
     /// `Err` with the incomplete items when the gate blocks activation.
-    pub fn check(&self) -> Result<(), Do003GateBlocked> {
+    pub fn check(&self) -> Result<(), ComplianceGateBlocked> {
         if self.passes() {
             Ok(())
         } else {
-            Err(Do003GateBlocked {
+            Err(ComplianceGateBlocked {
                 incomplete_items: self.incomplete_items.clone(),
             })
         }
@@ -187,11 +187,11 @@ impl Do003GateStatus {
 /// [`AppError::ComplianceGate`] (HTTP 409).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("DepEd DO 003 Compliance Gate blocked: {} item(s) incomplete", incomplete_items.len())]
-pub struct Do003GateBlocked {
-    pub incomplete_items: Vec<Do003Item>,
+pub struct ComplianceGateBlocked {
+    pub incomplete_items: Vec<ComplianceItem>,
 }
 
-impl Do003GateBlocked {
+impl ComplianceGateBlocked {
     /// JSON error body: the standard `error` and `message`, the incomplete
     /// items with labels, and the checklist path.
     pub fn response_body(&self) -> Value {
@@ -211,16 +211,16 @@ impl Do003GateBlocked {
 /// Reads the gate state with a `FOR SHARE` lock on the `Institution
 /// Profile`, so inside the caller's transaction the checklist cannot change
 /// until the activation commits.
-pub async fn gate_status(conn: &mut PgConnection) -> Result<Do003GateStatus, sqlx::Error> {
+pub async fn gate_status(conn: &mut PgConnection) -> Result<ComplianceGateStatus, sqlx::Error> {
     let (enforced, stored): (bool, Value) = sqlx::query_as(
         "SELECT do003_gate_enforced, do003_checklist
          FROM institution_profile WHERE id = 1 FOR SHARE",
     )
     .fetch_one(&mut *conn)
     .await?;
-    Ok(Do003GateStatus {
+    Ok(ComplianceGateStatus {
         enforced,
-        incomplete_items: Do003Checklist::from_stored(&stored).incomplete_items(),
+        incomplete_items: ComplianceChecklist::from_stored(&stored).incomplete_items(),
     })
 }
 
@@ -233,34 +233,34 @@ pub async fn check_gate(conn: &mut PgConnection) -> Result<(), AppError> {
 
 /// The checklist as shown to an `Admin`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Do003Compliance {
+pub struct ComplianceStatus {
     pub gate_enforced: bool,
     /// Every item is attested.
     pub complete: bool,
     /// `Kiosk` activation would pass the gate right now.
     pub gate_passes: bool,
-    pub items: Vec<Do003ItemView>,
-    pub incomplete_items: Vec<Do003Item>,
+    pub items: Vec<ComplianceItemView>,
+    pub incomplete_items: Vec<ComplianceItem>,
     pub updated_at: DateTime<Utc>,
     pub updated_by_operator_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Do003ItemView {
-    pub item: Do003Item,
+pub struct ComplianceItemView {
+    pub item: ComplianceItem,
     pub label: &'static str,
     pub complete: bool,
     pub attestation: Option<Attestation>,
 }
 
-impl Do003Compliance {
+impl ComplianceStatus {
     fn new(
         gate_enforced: bool,
-        checklist: &Do003Checklist,
+        checklist: &ComplianceChecklist,
         updated_at: DateTime<Utc>,
         updated_by_operator_id: Option<Uuid>,
     ) -> Self {
-        let status = Do003GateStatus {
+        let status = ComplianceGateStatus {
             enforced: gate_enforced,
             incomplete_items: checklist.incomplete_items(),
         };
@@ -268,11 +268,11 @@ impl Do003Compliance {
             gate_enforced,
             complete: checklist.is_complete(),
             gate_passes: status.passes(),
-            items: Do003Item::ALL
+            items: ComplianceItem::ALL
                 .into_iter()
                 .map(|item| {
                     let attestation = checklist.get(item).cloned();
-                    Do003ItemView {
+                    ComplianceItemView {
                         item,
                         label: item.label(),
                         complete: attestation.is_some(),
@@ -296,16 +296,16 @@ struct Row {
 }
 
 /// Reads the checklist and gate toggle.
-pub async fn load(conn: &mut PgConnection) -> Result<Do003Compliance, sqlx::Error> {
+pub async fn load(conn: &mut PgConnection) -> Result<ComplianceStatus, sqlx::Error> {
     let row: Row = sqlx::query_as(
         "SELECT do003_gate_enforced, do003_checklist, updated_at, updated_by_operator_id
          FROM institution_profile WHERE id = 1",
     )
     .fetch_one(&mut *conn)
     .await?;
-    Ok(Do003Compliance::new(
+    Ok(ComplianceStatus::new(
         row.do003_gate_enforced,
-        &Do003Checklist::from_stored(&row.do003_checklist),
+        &ComplianceChecklist::from_stored(&row.do003_checklist),
         row.updated_at,
         row.updated_by_operator_id,
     ))
@@ -325,14 +325,14 @@ pub struct AttestationInput {
 /// clears it with `null`. Items left out keep their value.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Do003Patch {
+pub struct CompliancePatch {
     #[serde(default)]
     pub gate_enforced: Option<bool>,
     #[serde(default)]
     pub items: BTreeMap<String, Option<AttestationInput>>,
 }
 
-impl Do003Patch {
+impl CompliancePatch {
     pub fn is_empty(&self) -> bool {
         self.gate_enforced.is_none() && self.items.is_empty()
     }
@@ -341,14 +341,14 @@ impl Do003Patch {
     /// date and reference keeps its original attester and time.
     fn apply(
         &self,
-        current: &Do003Checklist,
+        current: &ComplianceChecklist,
         actor_id: Uuid,
         today: NaiveDate,
         now: DateTime<Utc>,
-    ) -> Result<Do003Checklist, SettingsError> {
+    ) -> Result<ComplianceChecklist, SettingsError> {
         let mut next = current.clone();
         for (key, input) in &self.items {
-            let item = Do003Item::from_key(key)
+            let item = ComplianceItem::from_key(key)
                 .ok_or(SettingsError::Invalid("Unknown DO 003 checklist item."))?;
             let Some(input) = input else {
                 next.0.remove(&item);
@@ -393,10 +393,10 @@ impl Do003Patch {
 }
 
 /// Flat JSON snapshot for the `Audit Log`: the toggle plus one key per item.
-fn audit_state(gate_enforced: bool, checklist: &Do003Checklist) -> Value {
+fn audit_state(gate_enforced: bool, checklist: &ComplianceChecklist) -> Value {
     let mut state = Map::new();
     state.insert("gate_enforced".to_owned(), Value::Bool(gate_enforced));
-    for item in Do003Item::ALL {
+    for item in ComplianceItem::ALL {
         state.insert(item.key().to_owned(), json!(checklist.get(item)));
     }
     Value::Object(state)
@@ -408,9 +408,9 @@ fn audit_state(gate_enforced: bool, checklist: &Do003Checklist) -> Value {
 pub async fn update(
     pool: &PgPool,
     actor_id: Uuid,
-    patch: &Do003Patch,
+    patch: &CompliancePatch,
     reason: &str,
-) -> Result<Do003Compliance, SettingsError> {
+) -> Result<ComplianceStatus, SettingsError> {
     check_reason(reason)?;
     if patch.is_empty() {
         return Err(SettingsError::NoChanges);
@@ -425,7 +425,7 @@ pub async fn update(
         )
         .fetch_one(&mut *tx)
         .await?;
-    let before = Do003Checklist::from_stored(&stored);
+    let before = ComplianceChecklist::from_stored(&stored);
     let after = patch.apply(&before, actor_id, today, now)?;
     let gate_after = patch.gate_enforced.unwrap_or(gate_before);
     if gate_after == gate_before && after == before {
@@ -464,7 +464,7 @@ pub async fn update(
     tx.commit().await?;
 
     tracing::info!(%actor_id, gate_enforced = gate_after, "DO 003 checklist updated");
-    Ok(Do003Compliance::new(
+    Ok(ComplianceStatus::new(
         gate_after, &after, updated_at, updated_by,
     ))
 }
@@ -503,11 +503,11 @@ mod tests {
         NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()
     }
 
-    fn patch(json: &str) -> Do003Patch {
+    fn patch(json: &str) -> CompliancePatch {
         serde_json::from_str(json).unwrap()
     }
 
-    fn full_checklist() -> Do003Checklist {
+    fn full_checklist() -> ComplianceChecklist {
         let all = r#"{"items": {
             "pia_completed": {"date": "2026-11-02", "reference": "PIA-2026-01"},
             "ai_registry_logged": {"date": "2026-11-03", "reference": "REG-0042"},
@@ -515,34 +515,34 @@ mod tests {
             "human_oversight_attested": {"date": "2026-11-05", "reference": "Memo 13"}
         }}"#;
         patch(all)
-            .apply(&Do003Checklist::default(), Uuid::nil(), today(), now())
+            .apply(&ComplianceChecklist::default(), Uuid::nil(), today(), now())
             .unwrap()
     }
 
     #[test]
     fn fr_001_gate_passes_when_off_or_complete_and_blocks_otherwise() {
-        let empty = Do003Checklist::default();
-        assert_eq!(empty.incomplete_items(), Do003Item::ALL.to_vec());
+        let empty = ComplianceChecklist::default();
+        assert_eq!(empty.incomplete_items(), ComplianceItem::ALL.to_vec());
 
-        let off = Do003GateStatus {
+        let off = ComplianceGateStatus {
             enforced: false,
             incomplete_items: empty.incomplete_items(),
         };
         assert!(off.passes());
         assert!(off.check().is_ok());
 
-        let blocked = Do003GateStatus {
+        let blocked = ComplianceGateStatus {
             enforced: true,
-            incomplete_items: vec![Do003Item::AiRegistryLogged],
+            incomplete_items: vec![ComplianceItem::AiRegistryLogged],
         };
         let err = blocked.check().unwrap_err();
-        assert_eq!(err.incomplete_items, vec![Do003Item::AiRegistryLogged]);
+        assert_eq!(err.incomplete_items, vec![ComplianceItem::AiRegistryLogged]);
         let body = err.response_body();
         assert_eq!(body["error"], "compliance_gate_blocked");
         assert_eq!(body["incomplete_items"][0]["item"], "ai_registry_logged");
         assert_eq!(body["checklist_path"], CHECKLIST_PATH);
 
-        let complete = Do003GateStatus {
+        let complete = ComplianceGateStatus {
             enforced: true,
             incomplete_items: full_checklist().incomplete_items(),
         };
@@ -554,7 +554,7 @@ mod tests {
         let checklist = full_checklist();
         assert!(checklist.is_complete());
         assert_eq!(
-            Do003Checklist::from_stored(&checklist.to_value()),
+            ComplianceChecklist::from_stored(&checklist.to_value()),
             checklist
         );
 
@@ -562,13 +562,16 @@ mod tests {
         stored["pia_completed"]["reference"] = json!("   ");
         stored["ai_registry_logged"] = json!("yes");
         stored["unknown_item"] = json!({});
-        let partial = Do003Checklist::from_stored(&stored);
+        let partial = ComplianceChecklist::from_stored(&stored);
         assert_eq!(
             partial.incomplete_items(),
-            vec![Do003Item::PiaCompleted, Do003Item::AiRegistryLogged]
+            vec![
+                ComplianceItem::PiaCompleted,
+                ComplianceItem::AiRegistryLogged
+            ]
         );
         assert!(
-            Do003Checklist::from_stored(&json!([]))
+            ComplianceChecklist::from_stored(&json!([]))
                 .incomplete_items()
                 .len()
                 == 4
@@ -577,7 +580,7 @@ mod tests {
 
     #[test]
     fn fr_001_patch_validates_attestations() {
-        let empty = Do003Checklist::default();
+        let empty = ComplianceChecklist::default();
         for invalid in [
             r#"{"items": {"unknown": {"date": "2026-11-01", "reference": "x"}}}"#,
             r#"{"items": {"pia_completed": {"date": "2026-02-30", "reference": "x"}}}"#,
@@ -595,7 +598,7 @@ mod tests {
         }
         // No document upload field exists.
         assert!(
-            serde_json::from_str::<Do003Patch>(
+            serde_json::from_str::<CompliancePatch>(
                 r#"{"items": {"pia_completed": {"date": "2026-11-01", "reference": "x", "document": "a.pdf"}}}"#
             )
             .is_err()
@@ -614,9 +617,9 @@ mod tests {
         )
         .apply(&checklist, other, today(), now())
         .unwrap();
-        assert!(next.get(Do003Item::PiaCompleted).is_none());
+        assert!(next.get(ComplianceItem::PiaCompleted).is_none());
         assert_eq!(
-            next.get(Do003Item::AiRegistryLogged)
+            next.get(ComplianceItem::AiRegistryLogged)
                 .unwrap()
                 .attested_by_operator_id,
             Uuid::nil()

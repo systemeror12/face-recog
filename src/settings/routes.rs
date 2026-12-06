@@ -9,7 +9,7 @@
 //! - `GET /api/settings/compliance/do003`: the checklist and gate toggle.
 //!   Needs `settings.institution.manage` (`Admin`).
 //! - `PATCH /api/settings/compliance/do003`: `{gate_enforced?, items?,
-//!   reason}` (see [`Do003Patch`]). Needs `settings.institution.manage`.
+//!   reason}` (see [`CompliancePatch`]). Needs `settings.institution.manage`.
 //!   Audited.
 //!
 //! Invalid values and blank reasons answer HTTP 422 `validation`. A missing
@@ -22,7 +22,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use serde::Deserialize;
 
-use super::compliance::{self, AttestationInput, Do003Compliance, Do003Patch};
+use super::compliance::{self, AttestationInput, CompliancePatch, ComplianceStatus};
 use super::kiosk_settings::{self, KioskSettingsPatch, KioskSettingsView};
 use crate::app::AppState;
 use crate::auth::{Require, perm};
@@ -40,7 +40,7 @@ pub fn routes() -> Router<AppState> {
         )
         .route(
             compliance::CHECKLIST_PATH,
-            get(get_do003).patch(update_do003),
+            get(get_compliance).patch(update_compliance),
         )
 }
 
@@ -70,10 +70,10 @@ async fn update_kiosk_settings(
     Ok(Json(updated))
 }
 
-async fn get_do003(
+async fn get_compliance(
     State(state): State<AppState>,
     _admin: Require<perm::SettingsInstitutionManage>,
-) -> Result<Json<Do003Compliance>, AppError> {
+) -> Result<Json<ComplianceStatus>, AppError> {
     let mut conn = state.pool.acquire().await?;
     Ok(Json(compliance::load(&mut conn).await?))
 }
@@ -81,7 +81,7 @@ async fn get_do003(
 /// DO 003 checklist update body.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct UpdateDo003Request {
+pub struct UpdateComplianceRequest {
     #[serde(default)]
     pub gate_enforced: Option<bool>,
     #[serde(default)]
@@ -89,12 +89,12 @@ pub struct UpdateDo003Request {
     pub reason: String,
 }
 
-async fn update_do003(
+async fn update_compliance(
     State(state): State<AppState>,
     Require(admin, _): Require<perm::SettingsInstitutionManage>,
-    Json(body): Json<UpdateDo003Request>,
-) -> Result<Json<Do003Compliance>, AppError> {
-    let patch = Do003Patch {
+    Json(body): Json<UpdateComplianceRequest>,
+) -> Result<Json<ComplianceStatus>, AppError> {
+    let patch = CompliancePatch {
         gate_enforced: body.gate_enforced,
         items: body.items,
     };

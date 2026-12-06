@@ -10,7 +10,7 @@ use axum::response::IntoResponse;
 use common::TestDb;
 use common::operators::*;
 use facerecog::AppError;
-use facerecog::settings::compliance::{self, CHECKLIST_PATH, Do003Item};
+use facerecog::settings::compliance::{self, CHECKLIST_PATH, ComplianceItem};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -77,7 +77,7 @@ async fn patch_kiosk(
     .await
 }
 
-async fn patch_do003(app: &Router, cookie: &str, body: Value) -> (StatusCode, Value) {
+async fn patch_compliance(app: &Router, cookie: &str, body: Value) -> (StatusCode, Value) {
     call(app, Method::PATCH, CHECKLIST_PATH, Some(cookie), Some(body)).await
 }
 
@@ -164,7 +164,7 @@ async fn fr_002_nfr_002_non_admin_settings_updates_are_forbidden() {
 
         let (status, _) = call(&f.app, Method::GET, CHECKLIST_PATH, Some(cookie), None).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
-        let (status, _) = patch_do003(
+        let (status, _) = patch_compliance(
             &f.app,
             cookie,
             json!({ "gate_enforced": true, "reason": "Turn on the gate" }),
@@ -312,7 +312,7 @@ async fn nfr_005_settings_mutations_require_a_reason_and_a_change() {
         )
         .await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-        let (status, _) = patch_do003(
+        let (status, _) = patch_compliance(
             &f.app,
             &f.admin,
             json!({ "gate_enforced": true, "reason": reason }),
@@ -336,7 +336,7 @@ async fn nfr_005_settings_mutations_require_a_reason_and_a_change() {
         let (status, body) = patch_kiosk(&f.app, &f.admin, changes, "Nothing").await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     }
-    let (status, _) = patch_do003(
+    let (status, _) = patch_compliance(
         &f.app,
         &f.admin,
         json!({ "gate_enforced": false, "reason": "Nothing" }),
@@ -373,7 +373,7 @@ async fn nfr_005_failed_audit_append_rolls_back_settings_changes() {
     )
     .await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
-    let (status, body) = patch_do003(
+    let (status, body) = patch_compliance(
         &f.app,
         &f.admin,
         json!({
@@ -418,7 +418,7 @@ async fn fr_001_nfr_005_do003_checklist_attestations_drive_the_compliance_gate()
     compliance::check_gate(&mut conn).await.unwrap();
 
     // Enforce the gate with two of four items attested.
-    let (status, body) = patch_do003(
+    let (status, body) = patch_compliance(
         &f.app,
         &f.admin,
         json!({
@@ -457,8 +457,8 @@ async fn fr_001_nfr_005_do003_checklist_attestations_drive_the_compliance_gate()
     assert_eq!(
         blocked.incomplete_items,
         vec![
-            Do003Item::PrivacyNoticeOptOutActive,
-            Do003Item::HumanOversightAttested
+            ComplianceItem::PrivacyNoticeOptOutActive,
+            ComplianceItem::HumanOversightAttested
         ]
     );
     let response = err.into_response();
@@ -473,7 +473,7 @@ async fn fr_001_nfr_005_do003_checklist_attestations_drive_the_compliance_gate()
     );
 
     // Attest the rest: the gate passes.
-    let (status, body) = patch_do003(
+    let (status, body) = patch_compliance(
         &f.app,
         &f.admin,
         json!({
@@ -491,7 +491,7 @@ async fn fr_001_nfr_005_do003_checklist_attestations_drive_the_compliance_gate()
     compliance::check_gate(&mut conn).await.unwrap();
 
     // Clearing an item blocks the gate again.
-    let (status, body) = patch_do003(
+    let (status, body) = patch_compliance(
         &f.app,
         &f.admin,
         json!({ "items": { "ai_registry_logged": null }, "reason": "Registry entry withdrawn" }),
@@ -543,7 +543,7 @@ async fn fr_001_nfr_006_do003_checklist_rejects_invalid_attestations() {
         }),
         json!({ "gate_enforced": "yes", "reason": "r" }),
     ] {
-        let (status, response) = patch_do003(&f.app, &f.admin, body.clone()).await;
+        let (status, response) = patch_compliance(&f.app, &f.admin, body.clone()).await;
         assert_eq!(
             status,
             StatusCode::UNPROCESSABLE_ENTITY,
