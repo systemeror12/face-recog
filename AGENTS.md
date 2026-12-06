@@ -71,6 +71,7 @@ Apply these human-readable output rules across all replies, summaries, questions
 
 ## Git and Pull Requests
 
+- Target `dev` (default branch) for feature and chore pull requests; reserve `main` for release promotions from `dev`.
 - Use Conventional Commits without gitmoji, for example `feat(kiosk): add stability lock timer`.
 - Name branches `username/feat/short-name`.
 - Rebase when pulling.
