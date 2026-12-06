@@ -47,7 +47,8 @@ impl AppState {
 ///
 /// * `GET /health` and `GET /healthz` report process and database health.
 /// * `/api/auth/*` and `/api/admin/*` hold `Operator` sign-in, sessions,
-///   and `Admin` unlock (see [`auth::routes`]).
+///   PINs, permission toggles, and unlock (see [`auth::routes`]). Protected
+///   handlers authorize server-side with [`auth::Require`] (NFR-002).
 /// * `/api/*` is reserved for JSON endpoints; unknown paths return JSON 404.
 /// * Everything else is served from `web_dist_dir`, falling back to
 ///   `index.html` so client-side routes load the SPA.

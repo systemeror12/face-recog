@@ -1,18 +1,31 @@
-//! HTTP routes for `Operator` sign-in, sessions, and `Admin` unlock (NFR-001).
+//! HTTP routes for `Operator` sign-in, sessions, PINs, permissions, and
+//! unlock (NFR-001, NFR-002).
 //!
 //! - `POST /api/auth/login`: `{username, password}` sets the session cookie
-//!   and returns the `Operator` summary. 401 on bad credentials, 429 with
-//!   `Retry-After` while locked out.
+//!   and returns the `Operator` summary, effective permissions, and whether a
+//!   PIN is set. 401 on bad credentials, 429 with `Retry-After` while locked
+//!   out.
 //! - `POST /api/auth/logout`: revokes the session and clears the cookie.
 //! - `GET /api/auth/me`: the current session, extending dashboard idle time.
-//! - `POST /api/admin/operators/{id}/unlock`: `{reason}`, `Admin` only.
+//! - `PUT /api/auth/pin`: `{password, pin}` sets or replaces the caller's PIN.
+//! - `DELETE /api/auth/pin`: `{password}` removes the caller's PIN.
+//!   Both need a dashboard session and return 204. A wrong password is 401
+//!   `reauth_failed` and counts toward lockout (429 while locked).
+//! - `GET /api/admin/operators/{id}/permissions`: toggles and effective
+//!   permissions. Needs `operators.manage`.
+//! - `PUT /api/admin/operators/{id}/permissions`: `{permissions, reason}`
+//!   replaces the toggles, audited. Needs `operators.manage`.
+//! - `POST /api/admin/operators/{id}/unlock`: `{reason}`. Needs
+//!   `operators.manage`.
 //!
 //! There is deliberately no setup or bootstrap route.
+
+use std::collections::BTreeMap;
 
 use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -20,7 +33,9 @@ use uuid::Uuid;
 
 use super::lockout::{self, LockoutState, UnlockError};
 use super::login::{self, LoginError};
-use super::{AdminSession, AuthSession, OperatorSummary, Password};
+use super::pin::{self, Pin};
+use super::rbac::{self, OperatorPermissions, PermissionOverrides, PermissionSet, Require, perm};
+use super::{AuthSession, OperatorSummary, Password, SessionKind};
 use crate::app::AppState;
 use crate::error::AppError;
 
@@ -30,6 +45,14 @@ pub fn routes() -> Router<AppState> {
         .route("/api/auth/login", post(login_handler))
         .route("/api/auth/logout", post(logout_handler))
         .route("/api/auth/me", get(me_handler))
+        .route(
+            "/api/auth/pin",
+            put(set_pin_handler).delete(clear_pin_handler),
+        )
+        .route(
+            "/api/admin/operators/{id}/permissions",
+            get(get_permissions_handler).put(set_permissions_handler),
+        )
         .route("/api/admin/operators/{id}/unlock", post(unlock_handler))
 }
 
@@ -45,6 +68,10 @@ pub struct LoginRequest {
 pub struct SessionResponse {
     pub operator: OperatorSummary,
     pub session: SessionInfo,
+    /// Permission keys this session may use, sorted.
+    pub permissions: PermissionSet,
+    /// Whether the `Operator` has set a re-authentication PIN.
+    pub has_pin: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -78,6 +105,8 @@ async fn login_handler(
             idle_expires_at: success.session.idle_expires_at,
             absolute_expires_at: success.session.absolute_expires_at,
         },
+        permissions: success.permissions,
+        has_pin: success.has_pin,
     };
     Ok(([(header::SET_COOKIE, cookie)], Json(body)).into_response())
 }
@@ -103,8 +132,89 @@ async fn me_handler(session: AuthSession) -> Json<SessionResponse> {
             idle_expires_at: session.idle_expires_at,
             absolute_expires_at: session.absolute_expires_at,
         },
+        permissions: session.permissions,
+        has_pin: session.has_pin,
         operator: session.operator,
     })
+}
+
+/// PIN set body. `Debug` never shows the password or PIN.
+#[derive(Debug, Deserialize)]
+pub struct SetPinRequest {
+    pub password: Password,
+    pub pin: Pin,
+}
+
+/// PIN clear body. `Debug` never shows the password.
+#[derive(Debug, Deserialize)]
+pub struct ClearPinRequest {
+    pub password: Password,
+}
+
+/// PINs are managed from the dashboard, never from a `Kiosk` station.
+fn require_dashboard(session: &AuthSession) -> Result<(), AppError> {
+    if session.kind == SessionKind::Dashboard {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden)
+    }
+}
+
+async fn set_pin_handler(
+    State(state): State<AppState>,
+    session: AuthSession,
+    Json(body): Json<SetPinRequest>,
+) -> Result<StatusCode, AppError> {
+    require_dashboard(&session)?;
+    pin::set_pin(&state.pool, session.operator.id, body.password, body.pin).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn clear_pin_handler(
+    State(state): State<AppState>,
+    session: AuthSession,
+    Json(body): Json<ClearPinRequest>,
+) -> Result<StatusCode, AppError> {
+    require_dashboard(&session)?;
+    pin::clear_pin(&state.pool, session.operator.id, body.password).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Permission toggle update body: the complete new set of toggles.
+#[derive(Debug, Deserialize)]
+pub struct SetPermissionsRequest {
+    pub permissions: BTreeMap<String, bool>,
+    pub reason: String,
+}
+
+async fn get_permissions_handler(
+    State(state): State<AppState>,
+    _admin: Require<perm::OperatorsManage>,
+    Path(target_id): Path<Uuid>,
+) -> Result<Json<OperatorPermissions>, AppError> {
+    let mut conn = state.pool.acquire().await?;
+    rbac::load(&mut conn, target_id)
+        .await?
+        .map(Json)
+        .ok_or(AppError::NotFound)
+}
+
+async fn set_permissions_handler(
+    State(state): State<AppState>,
+    Require(admin, _): Require<perm::OperatorsManage>,
+    Path(target_id): Path<Uuid>,
+    Json(body): Json<SetPermissionsRequest>,
+) -> Result<Json<OperatorPermissions>, AppError> {
+    let overrides = PermissionOverrides::from_request(&body.permissions)?;
+    let updated = rbac::set_overrides(
+        &state.pool,
+        admin.operator.id,
+        target_id,
+        &overrides,
+        &body.reason,
+    )
+    .await?;
+    Ok(Json(updated))
 }
 
 /// `Admin` unlock body.
@@ -121,7 +231,7 @@ pub struct UnlockResponse {
 
 async fn unlock_handler(
     State(state): State<AppState>,
-    AdminSession(admin): AdminSession,
+    Require(admin, _): Require<perm::OperatorsManage>,
     Path(target_id): Path<Uuid>,
     Json(body): Json<UnlockRequest>,
 ) -> Result<Json<UnlockResponse>, AppError> {

@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use super::lockout::{self, FailureOutcome};
 use super::password::{self, HashError, MAX_PASSWORD_CHARS, Password};
+use super::rbac::{self, PermissionOverrides, PermissionSet};
 use super::session::{self, NewSession, SessionError, SessionKind};
 use super::{OperatorSummary, RolePreset};
 
@@ -23,6 +24,10 @@ pub const MAX_USERNAME_CHARS: usize = 64;
 pub struct LoginSuccess {
     pub operator: OperatorSummary,
     pub session: NewSession,
+    /// Permissions of the new dashboard session (preset plus toggles).
+    pub permissions: PermissionSet,
+    /// Whether the `Operator` has set a re-authentication PIN.
+    pub has_pin: bool,
 }
 
 /// Why a sign-in failed.
@@ -57,6 +62,8 @@ struct SignedIn {
     display_name: String,
     role_preset: String,
     last_login_at: Option<DateTime<Utc>>,
+    permissions: serde_json::Value,
+    has_pin: bool,
 }
 
 /// Signs `username` in with `password` and opens a dashboard session.
@@ -122,7 +129,8 @@ pub async fn login(
              last_login_at = now()
          WHERE id = $1 AND is_active
            AND (locked_until IS NULL OR locked_until <= now())
-         RETURNING id, username, display_name, role_preset, last_login_at",
+         RETURNING id, username, display_name, role_preset, last_login_at,
+                   permissions, pin_hash IS NOT NULL AS has_pin",
     )
     .bind(candidate.id)
     .fetch_optional(&mut *tx)
@@ -145,6 +153,13 @@ pub async fn login(
     };
 
     let session = session::create(&mut tx, signed_in.id, SessionKind::Dashboard).await?;
+    let permissions = rbac::for_session(
+        rbac::resolve(
+            role_preset,
+            &PermissionOverrides::from_stored(&signed_in.permissions),
+        ),
+        session.kind,
+    );
     tx.commit().await?;
 
     tracing::info!(operator_id = %signed_in.id, "operator signed in");
@@ -157,5 +172,7 @@ pub async fn login(
             last_login_at: signed_in.last_login_at,
         },
         session,
+        permissions,
+        has_pin: signed_in.has_pin,
     })
 }
