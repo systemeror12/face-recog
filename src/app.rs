@@ -16,6 +16,7 @@ use tower_http::trace::TraceLayer;
 use crate::auth::{self, CookieSettings};
 use crate::db;
 use crate::error::AppError;
+use crate::settings;
 
 /// Upper bound on the database probe inside `/health`.
 pub const HEALTH_DB_TIMEOUT: Duration = Duration::from_secs(2);
@@ -49,6 +50,8 @@ impl AppState {
 /// * `/api/auth/*` and `/api/admin/*` hold `Operator` sign-in, sessions,
 ///   PINs, permission toggles, and unlock (see [`auth::routes`]). Protected
 ///   handlers authorize server-side with [`auth::Require`] (NFR-002).
+/// * `/api/settings/*` holds `Kiosk` settings and the DepEd DO 003 checklist
+///   (see [`settings::routes`]).
 /// * `/api/*` is reserved for JSON endpoints; unknown paths return JSON 404.
 /// * Everything else is served from `web_dist_dir`, falling back to
 ///   `index.html` so client-side routes load the SPA.
@@ -59,6 +62,7 @@ pub fn router(state: AppState, web_dist_dir: &Path) -> Router {
         .route("/health", get(health))
         .route("/healthz", get(health))
         .merge(auth::routes::routes())
+        .merge(settings::routes::routes())
         .route("/api", any(api_not_found))
         .route("/api/{*rest}", any(api_not_found))
         .fallback_service(spa)
