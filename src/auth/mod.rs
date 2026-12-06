@@ -5,17 +5,20 @@
 //! - [`bootstrap`]: one-time `facerecog admin bootstrap` for the first `Admin`.
 //! - [`login`]: password sign-in with timing-safe unknown-username handling.
 //! - [`lockout`]: atomic server-side progressive lockout and `Admin` unlock.
+//! - [`operators`]: the `Admin` list of `Operators` with lockout state.
 //! - [`session`]: PostgreSQL-backed cookie sessions and request extractors.
 //! - [`rbac`]: role presets, per-`Operator` toggles, and the [`Require`]
 //!   permission extractor (NFR-002).
 //! - [`pin`]: optional 6-digit Argon2id re-authentication PIN (FR-1 D2).
 //! - [`reauth`]: password or PIN re-authentication sharing the lockout
 //!   counter (NFR-002, FR-1 D2).
-//! - [`routes`]: `/api/auth/*` and `/api/admin/operators/{id}/*`.
+//! - [`routes`]: `/api/auth/*`, `/api/admin/operators`, and
+//!   `/api/admin/operators/{id}/*`.
 
 pub mod bootstrap;
 pub mod lockout;
 pub mod login;
+pub mod operators;
 pub mod password;
 pub mod pin;
 pub mod rbac;

@@ -11,6 +11,8 @@
 //! - `DELETE /api/auth/pin`: `{password}` removes the caller's PIN.
 //!   Both need a dashboard session and return 204. A wrong password is 401
 //!   `reauth_failed` and counts toward lockout (429 while locked).
+//! - `GET /api/admin/operators`: every `Operator` with lockout state,
+//!   toggles, and effective permissions. Needs `operators.manage`.
 //! - `GET /api/admin/operators/{id}/permissions`: toggles and effective
 //!   permissions. Needs `operators.manage`.
 //! - `PUT /api/admin/operators/{id}/permissions`: `{permissions, reason}`
@@ -33,6 +35,7 @@ use uuid::Uuid;
 
 use super::lockout::{self, LockoutState, UnlockError};
 use super::login::{self, LoginError};
+use super::operators::{self, OperatorListItem};
 use super::pin::{self, Pin};
 use super::rbac::{self, OperatorPermissions, PermissionOverrides, PermissionSet, Require, perm};
 use super::{AuthSession, OperatorSummary, Password, SessionKind};
@@ -49,6 +52,7 @@ pub fn routes() -> Router<AppState> {
             "/api/auth/pin",
             put(set_pin_handler).delete(clear_pin_handler),
         )
+        .route("/api/admin/operators", get(list_operators_handler))
         .route(
             "/api/admin/operators/{id}/permissions",
             get(get_permissions_handler).put(set_permissions_handler),
@@ -185,6 +189,14 @@ async fn clear_pin_handler(
 pub struct SetPermissionsRequest {
     pub permissions: BTreeMap<String, bool>,
     pub reason: String,
+}
+
+async fn list_operators_handler(
+    State(state): State<AppState>,
+    _admin: Require<perm::OperatorsManage>,
+) -> Result<Json<Vec<OperatorListItem>>, AppError> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(operators::list(&mut conn).await?))
 }
 
 async fn get_permissions_handler(
