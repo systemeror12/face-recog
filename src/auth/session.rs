@@ -19,6 +19,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use super::rbac::{self, PermissionOverrides, PermissionSet};
 use super::{OperatorSummary, RolePreset};
 use crate::app::AppState;
 use crate::error::AppError;
@@ -269,6 +270,12 @@ pub struct AuthSession {
     pub idle_expires_at: DateTime<Utc>,
     pub absolute_expires_at: DateTime<Utc>,
     pub operator: OperatorSummary,
+    /// What this session may do: the `Operator`'s preset plus toggles, read
+    /// fresh on every request and narrowed for `Kiosk` sessions (see
+    /// [`rbac::for_session`]).
+    pub permissions: PermissionSet,
+    /// Whether the `Operator` has set a re-authentication PIN.
+    pub has_pin: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -283,6 +290,8 @@ struct ValidatedRow {
     display_name: String,
     role_preset: String,
     last_login_at: Option<DateTime<Utc>>,
+    permissions: serde_json::Value,
+    has_pin: bool,
 }
 
 /// Validates `token` and records activity in one atomic statement.
@@ -291,6 +300,9 @@ struct ValidatedRow {
 /// absolutely expired, or its `Operator` is inactive. A valid dashboard
 /// session has its idle deadline pushed to `now() + 30m`, capped at its
 /// absolute deadline. `Kiosk` deadlines never move.
+///
+/// Permissions are resolved from the `Operator` row in the same statement,
+/// so a toggle change applies to the very next request.
 pub async fn validate(
     pool: &PgPool,
     token: &SessionToken,
@@ -313,7 +325,8 @@ pub async fn validate(
          RETURNING s.id AS session_id, s.session_kind, s.kiosk_id,
                    s.idle_expires_at, s.absolute_expires_at,
                    o.id AS operator_id, o.username, o.display_name,
-                   o.role_preset, o.last_login_at",
+                   o.role_preset, o.last_login_at, o.permissions,
+                   o.pin_hash IS NOT NULL AS has_pin",
     )
     .bind(token.digest())
     .bind(DASHBOARD_IDLE.as_secs_f64())
@@ -331,9 +344,18 @@ pub async fn validate(
         tracing::error!(operator_id = %row.operator_id, "operator has an unknown role preset");
         return Ok(None);
     };
+    let permissions = rbac::for_session(
+        rbac::resolve(
+            role_preset,
+            &PermissionOverrides::from_stored(&row.permissions),
+        ),
+        kind,
+    );
     Ok(Some(AuthSession {
         session_id: row.session_id,
         kind,
+        permissions,
+        has_pin: row.has_pin,
         idle_expires_at: row.idle_expires_at,
         absolute_expires_at: row.absolute_expires_at,
         operator: OperatorSummary {
@@ -358,6 +380,9 @@ pub async fn revoke(pool: &PgPool, token: &SessionToken) -> Result<bool, sqlx::E
     Ok(result.rows_affected() > 0)
 }
 
+/// Validates the session cookie once per request. Later extractors in the
+/// same request (for example [`rbac::Require`] next to [`AuthSession`]) reuse
+/// the cached result instead of touching the database again.
 impl FromRequestParts<AppState> for AuthSession {
     type Rejection = AppError;
 
@@ -365,18 +390,24 @@ impl FromRequestParts<AppState> for AuthSession {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
+        if let Some(session) = parts.extensions.get::<AuthSession>() {
+            return Ok(session.clone());
+        }
         let token = state
             .cookies
             .token_from_headers(&parts.headers)
             .ok_or(AppError::Unauthorized)?;
-        validate(&state.pool, &token)
+        let session = validate(&state.pool, &token)
             .await?
-            .ok_or(AppError::Unauthorized)
+            .ok_or(AppError::Unauthorized)?;
+        parts.extensions.insert(session.clone());
+        Ok(session)
     }
 }
 
-/// An authenticated session whose `Operator` holds the `Admin` role preset.
-/// Per-`Operator` permission toggles arrive with RBAC.
+/// An authenticated dashboard session whose `Operator` holds the `Admin` role
+/// preset. Prefer [`rbac::Require`] with a specific permission for new routes;
+/// this stays for routes that are about the `Admin` preset itself.
 #[derive(Debug, Clone)]
 pub struct AdminSession(pub AuthSession);
 

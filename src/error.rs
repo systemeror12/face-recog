@@ -16,6 +16,10 @@ pub enum AppError {
     Unauthorized,
     #[error("invalid credentials")]
     InvalidCredentials,
+    /// Password or PIN re-authentication failed. Distinct from
+    /// [`AppError::Unauthorized`], so clients keep the current session.
+    #[error("re-authentication failed")]
+    ReauthFailed,
     #[error("forbidden")]
     Forbidden,
     #[error("operator locked out for {retry_after_secs}s")]
@@ -42,7 +46,9 @@ impl AppError {
     pub fn status(&self) -> StatusCode {
         match self {
             Self::NotFound => StatusCode::NOT_FOUND,
-            Self::Unauthorized | Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
+            Self::Unauthorized | Self::InvalidCredentials | Self::ReauthFailed => {
+                StatusCode::UNAUTHORIZED
+            }
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::LockedOut { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
@@ -64,6 +70,10 @@ impl AppError {
             Self::InvalidCredentials => ErrorBody {
                 error: "invalid_credentials",
                 message: "Invalid username or password.",
+            },
+            Self::ReauthFailed => ErrorBody {
+                error: "reauth_failed",
+                message: "Incorrect password or PIN.",
             },
             Self::Forbidden => ErrorBody {
                 error: "forbidden",
