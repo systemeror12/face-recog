@@ -1,0 +1,58 @@
+import { BookText, ShieldCheck, SlidersHorizontal, Users, type LucideIcon } from "lucide-react";
+
+import type { Permission } from "./features/auth/permissions.ts";
+
+/** Client-side route paths. The Rust server falls back to `index.html` for each. */
+export const PATHS = {
+  home: "/",
+  signIn: "/signin",
+  /** The fullscreen station for a `Kiosk` session. */
+  kioskStation: "/kiosk",
+  kioskLauncher: (kioskId: string) => `/kiosks/${encodeURIComponent(kioskId)}`,
+  settings: "/settings",
+  compliance: "/compliance",
+  operators: "/operators",
+  audit: "/audit",
+} as const;
+
+/**
+ * The permission each guarded page needs (NFR-002). The server enforces the
+ * same keys on the API routes each page calls.
+ */
+export const ROUTE_PERMISSIONS = {
+  kioskLauncher: "kiosk.activate",
+  settings: "settings.kiosk.view",
+  compliance: "settings.institution.manage",
+  operators: "operators.manage",
+  audit: "audit.view",
+} as const satisfies Record<string, Permission>;
+
+export interface ManageLink {
+  to: string;
+  label: string;
+  permission: Permission;
+  icon: LucideIcon;
+}
+
+/** Admin links below the `Kiosk` list, hidden without their permission. */
+export const MANAGE_LINKS: readonly ManageLink[] = [
+  {
+    to: PATHS.settings,
+    label: "Kiosk settings",
+    permission: ROUTE_PERMISSIONS.settings,
+    icon: SlidersHorizontal,
+  },
+  {
+    to: PATHS.compliance,
+    label: "DO 003 checklist",
+    permission: ROUTE_PERMISSIONS.compliance,
+    icon: ShieldCheck,
+  },
+  {
+    to: PATHS.operators,
+    label: "Operators",
+    permission: ROUTE_PERMISSIONS.operators,
+    icon: Users,
+  },
+  { to: PATHS.audit, label: "Audit Log", permission: ROUTE_PERMISSIONS.audit, icon: BookText },
+];

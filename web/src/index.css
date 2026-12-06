@@ -1,38 +1,95 @@
 @import "tailwindcss";
 
-/* Design tokens from the FR-1 UI direction (light and dark). */
+/* Design tokens from the FR-1 UI direction (round 3, variant B), light and dark. */
 :root {
+  color-scheme: light;
   --fr-canvas: #f6f7f9;
+  --fr-sidebar: #eef0f3;
   --fr-surface: #ffffff;
+  --fr-subtle: #f1f3f5;
   --fr-line: #e3e6eb;
+  --fr-line-strong: #d2d6dd;
   --fr-ink: #15181e;
   --fr-muted: #5f6672;
+  --fr-faint: #8a919c;
+  --fr-action: #2856c8;
+  --fr-action-hover: #2049ad;
+  --fr-link: #2856c8;
+  --fr-running: #14805e;
+  --fr-pending: #a35b00;
+  --fr-blocked: #c0352b;
+  --fr-action-soft: color-mix(in srgb, #2856c8 9%, transparent);
+  --fr-running-soft: color-mix(in srgb, #14805e 10%, transparent);
+  --fr-pending-soft: color-mix(in srgb, #c27a06 11%, transparent);
+  --fr-blocked-soft: color-mix(in srgb, #c0352b 9%, transparent);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
+    color-scheme: dark;
     --fr-canvas: #0e1013;
+    --fr-sidebar: #121418;
     --fr-surface: #16191e;
-    --fr-line: #2a2f37;
-    --fr-ink: #e8eaed;
-    --fr-muted: #9aa1ac;
+    --fr-subtle: #1c2026;
+    --fr-line: rgb(255 255 255 / 0.08);
+    --fr-line-strong: rgb(255 255 255 / 0.15);
+    --fr-ink: #eceef2;
+    --fr-muted: #9aa1ad;
+    --fr-faint: #6d7480;
+    --fr-action: #3563d9;
+    --fr-action-hover: #4471e6;
+    --fr-link: #8dadff;
+    --fr-running: #45c495;
+    --fr-pending: #e3a645;
+    --fr-blocked: #f2796e;
+    --fr-action-soft: color-mix(in srgb, #5b85f0 16%, transparent);
+    --fr-running-soft: color-mix(in srgb, #45c495 14%, transparent);
+    --fr-pending-soft: color-mix(in srgb, #e3a645 14%, transparent);
+    --fr-blocked-soft: color-mix(in srgb, #f2796e 14%, transparent);
   }
 }
 
 @theme inline {
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --color-canvas: var(--fr-canvas);
+  --color-sidebar: var(--fr-sidebar);
   --color-surface: var(--fr-surface);
+  --color-subtle: var(--fr-subtle);
   --color-line: var(--fr-line);
+  --color-line-strong: var(--fr-line-strong);
   --color-ink: var(--fr-ink);
   --color-muted: var(--fr-muted);
-  --color-action: #2856c8;
-  --color-running: #14805e;
-  --color-pending: #a35b00;
-  --color-blocked: #c0352b;
+  --color-faint: var(--fr-faint);
+  --color-action: var(--fr-action);
+  --color-action-hover: var(--fr-action-hover);
+  --color-link: var(--fr-link);
+  --color-running: var(--fr-running);
+  --color-pending: var(--fr-pending);
+  --color-blocked: var(--fr-blocked);
+  --color-action-soft: var(--fr-action-soft);
+  --color-running-soft: var(--fr-running-soft);
+  --color-pending-soft: var(--fr-pending-soft);
+  --color-blocked-soft: var(--fr-blocked-soft);
 }
 
 body {
   background-color: var(--fr-canvas);
   color: var(--fr-ink);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--fr-action);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

@@ -2,32 +2,27 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import App from "./App.tsx";
+import { callsTo, mockApi } from "./test/mockApi.ts";
 
-function stubHealth(status: number, body: unknown) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn().mockResolvedValue(
-      new Response(JSON.stringify(body), {
-        status,
-        headers: { "Content-Type": "application/json" },
-      }),
-    ),
-  );
-}
-
-describe("App shell", () => {
-  it("nfr_007 shows the product name and an online server", async () => {
-    stubHealth(200, { status: "ok", database: "ok", version: "0.1.0" });
+describe("App", () => {
+  it("nfr_007 opens sign-in with the product name and an online server", async () => {
+    const fetchMock = mockApi();
     render(<App />);
 
-    expect(screen.getByRole("heading", { name: "FaceRecog" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.getByText("FaceRecog")).toBeInTheDocument();
     expect(await screen.findByText("Server online")).toBeInTheDocument();
     expect(screen.getByText("v0.1.0")).toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledWith("/health", expect.anything());
+    expect(callsTo(fetchMock, "GET", "/health")).toHaveLength(1);
   });
 
   it("nfr_007 reports a degraded server when PostgreSQL is down", async () => {
-    stubHealth(503, { status: "degraded", database: "unavailable", version: "0.1.0" });
+    mockApi({
+      "GET /health": {
+        status: 503,
+        body: { status: "degraded", database: "unavailable", version: "0.1.0" },
+      },
+    });
     render(<App />);
 
     expect(await screen.findByText("Database unavailable")).toBeInTheDocument();
@@ -38,5 +33,6 @@ describe("App shell", () => {
     render(<App />);
 
     expect(await screen.findByText("Server unreachable")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument();
   });
 });
