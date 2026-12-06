@@ -7,6 +7,8 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 
+use crate::settings::compliance::{self, ComplianceGateBlocked};
+
 /// Errors returned by HTTP handlers.
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
@@ -26,6 +28,10 @@ pub enum AppError {
     LockedOut { retry_after_secs: u64 },
     #[error("validation failed: {0}")]
     Validation(&'static str),
+    /// The enforced DepEd DO 003 Compliance Gate blocked `Kiosk` activation.
+    /// The body lists the incomplete items and links to the checklist.
+    #[error(transparent)]
+    ComplianceGate(#[from] ComplianceGateBlocked),
     #[error("service unavailable")]
     Unavailable,
     #[error("database error: {0}")]
@@ -52,6 +58,7 @@ impl AppError {
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::LockedOut { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::ComplianceGate(_) => StatusCode::CONFLICT,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::Database(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -87,6 +94,10 @@ impl AppError {
                 error: "validation",
                 message,
             },
+            Self::ComplianceGate(_) => ErrorBody {
+                error: compliance::GATE_BLOCKED_ERROR,
+                message: compliance::GATE_BLOCKED_MESSAGE,
+            },
             Self::Unavailable => ErrorBody {
                 error: "unavailable",
                 message: "Service temporarily unavailable.",
@@ -105,7 +116,12 @@ impl IntoResponse for AppError {
         if status.is_server_error() {
             tracing::error!(error = %self, "request failed");
         }
-        let mut response = (status, Json(self.body())).into_response();
+        let mut response = match &self {
+            Self::ComplianceGate(blocked) => {
+                (status, Json(blocked.response_body())).into_response()
+            }
+            _ => (status, Json(self.body())).into_response(),
+        };
         if let Self::LockedOut { retry_after_secs } = self {
             response
                 .headers_mut()

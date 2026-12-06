@@ -428,13 +428,20 @@ async fn nfr_005_audit_migration_is_idempotent_across_parallel_databases() {
             .unwrap();
     assert_eq!((roles, can_login), (1, false));
 
+    // Every embedded migration, including the audit guard (0002), applied
+    // once and succeeded in each database.
+    let expected: Vec<(i64, bool)> = facerecog::db::MIGRATOR
+        .iter()
+        .map(|m| (m.version, true))
+        .collect();
+    assert!(expected.starts_with(&[(1, true), (2, true)]));
     for db in [a, b, c, d] {
         let applied: Vec<(i64, bool)> =
             sqlx::query_as("SELECT version, success FROM _sqlx_migrations ORDER BY version")
                 .fetch_all(&db.pool)
                 .await
                 .unwrap();
-        assert_eq!(applied, vec![(1, true), (2, true)]);
+        assert_eq!(applied, expected);
         db.cleanup().await;
     }
 }
