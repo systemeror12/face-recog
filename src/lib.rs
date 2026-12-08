@@ -4,6 +4,7 @@
 //! serves the built React SPA (ADR 0001, ADR 0002).
 
 pub mod app;
+pub mod attendance;
 pub mod audit;
 pub mod auth;
 pub mod config;
