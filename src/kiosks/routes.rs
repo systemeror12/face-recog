@@ -28,6 +28,8 @@
 //! - `POST /api/kiosks/current/rail-unlock`: `{action?, reason?}` plus
 //!   re-authentication fields. Returns [`RailUnlocked`]. HTTP 409 `conflict`
 //!   on an `Attended` `Kiosk`. Audited.
+//! - `GET /api/kiosks/current/scan/ws`: the face scan WebSocket. See
+//!   [`scan_ws`](super::scan_ws) for the message protocol.
 //!
 //! Re-authentication fields are `password` or `pin` (exactly one) and an
 //! optional `username`. A wrong secret answers HTTP 401 `reauth_failed` and
@@ -49,6 +51,7 @@ use super::control::{
     self, ExitFullscreenRequest, FullscreenExited, RailUnlockRequest, RailUnlocked,
 };
 use super::mode_switch::{self, ModeSwitchRequest, ModeSwitched};
+use super::scan_ws;
 use super::{CreateKioskRequest, Kiosk, LiveSession};
 use crate::app::AppState;
 use crate::auth::{AuthSession, Require, perm};
@@ -62,6 +65,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/kiosks/current/mode", post(switch_mode))
         .route("/api/kiosks/current/exit", post(exit_fullscreen))
         .route("/api/kiosks/current/rail-unlock", post(rail_unlock))
+        .route(scan_ws::SCAN_WS_PATH, get(scan_ws::scan_ws))
         .route("/api/kiosks/{id}", get(get_kiosk))
         .route("/api/kiosks/{id}/activate", post(activate_kiosk))
 }

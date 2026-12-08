@@ -11,6 +11,9 @@
 //! - [`control`]: fullscreen exit and `Unattended` Guard rail unlock, both
 //!   after `Operator` re-authentication, plus the shared re-authentication
 //!   step.
+//! - [`scan_ws`]: the face scan WebSocket with the `YuNet` stability lock,
+//!   multi-face guard, and post-lock verification and attendance pipeline
+//!   (`T24`, `FR-004` to `FR-008`, `NFR-003`).
 //! - [`routes`]: the HTTP API under `/api/kiosks`.
 //!
 //! Every state change locks the `kiosks` row first, so activation, takeover,
@@ -21,6 +24,7 @@ pub mod activate;
 pub mod control;
 pub mod mode_switch;
 pub mod routes;
+pub mod scan_ws;
 pub mod takeover;
 
 use chrono::{DateTime, Utc};

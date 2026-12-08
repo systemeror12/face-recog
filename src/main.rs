@@ -6,7 +6,9 @@ use anyhow::Context;
 use clap::{Parser, Subcommand};
 use facerecog::auth::bootstrap::{self, BootstrapError, BootstrapRequest};
 use facerecog::config::{self, EnvSource};
-use facerecog::recognition::{DownloadOutcome, MODEL_MANIFEST, ModelDownloader, ModelSpec};
+use facerecog::recognition::{
+    BiometricEngine, DownloadOutcome, MODEL_MANIFEST, ModelDownloader, ModelSpec,
+};
 use facerecog::{AppState, Config, db, router};
 use tracing_subscriber::EnvFilter;
 
@@ -235,7 +237,23 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         tracing::warn!("COOKIE_SECURE=false: session cookies are sent over plain HTTP");
     }
 
-    let state = AppState::new(pool.clone()).with_cookie_secure(config.cookie_secure);
+    let mut state = AppState::new(pool.clone()).with_cookie_secure(config.cookie_secure);
+    let models_dir = config.models_dir.clone();
+    let engine_pool = pool.clone();
+    match tokio::task::spawn_blocking(move || BiometricEngine::load(&models_dir, engine_pool)).await
+    {
+        Ok(Ok(engine)) => {
+            tracing::info!("face models loaded; Kiosk face scanning is available");
+            state = state.with_biometrics(engine);
+        }
+        Ok(Err(err)) => tracing::warn!(
+            dir = %config.models_dir.display(),
+            %err,
+            "face models not loaded; Kiosk face scanning reports unavailable until \
+             `facerecog models download` runs and the server restarts"
+        ),
+        Err(err) => tracing::error!(%err, "face model loading task failed"),
+    }
     let realtime = state.realtime.clone();
     let app = router(state, &config.web_dist_dir);
     let listener = tokio::net::TcpListener::bind(config.bind_addr)
