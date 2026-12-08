@@ -13,6 +13,7 @@ use sqlx::PgPool;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
+use crate::attendance::{self, UndoTokenStore};
 use crate::auth::{self, CookieSettings};
 use crate::db;
 use crate::error::AppError;
@@ -30,6 +31,8 @@ pub struct AppState {
     pub cookies: CookieSettings,
     /// Live `Admin` dashboard event bus. Clones share one channel.
     pub realtime: RealtimeBus,
+    /// Open Guard Undo windows. Clones share one store.
+    pub undo_tokens: UndoTokenStore,
 }
 
 impl AppState {
@@ -38,6 +41,7 @@ impl AppState {
             pool,
             cookies: CookieSettings::default(),
             realtime: RealtimeBus::new(),
+            undo_tokens: UndoTokenStore::new(),
         }
     }
 
@@ -65,6 +69,8 @@ impl AppState {
 ///   (see [`settings::routes`]).
 /// * `/api/kiosks/*` holds named `Kiosk` listing, activation with takeover,
 ///   and re-authenticated station controls (see [`kiosks::routes`]).
+/// * `POST /api/kiosks/current/undo` is the audited Guard Undo (see
+///   [`attendance::undo_http`]).
 /// * `/api/realtime/*` holds the `Admin`-only live dashboard snapshot and
 ///   SSE stream (see [`realtime`]).
 /// * `/api/*` is reserved for JSON endpoints; unknown paths return JSON 404.
@@ -79,6 +85,7 @@ pub fn router(state: AppState, web_dist_dir: &Path) -> Router {
         .merge(auth::routes::routes())
         .merge(settings::routes::routes())
         .merge(kiosks::routes::routes())
+        .merge(attendance::undo_http::routes())
         .merge(realtime::routes())
         .route("/api", any(api_not_found))
         .route("/api/{*rest}", any(api_not_found))
