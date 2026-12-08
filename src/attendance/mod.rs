@@ -19,14 +19,18 @@
 //! `Kiosk` handler that also writes other rows) use [`record_scan_in`] and
 //! then [`publish_outcome`] after their commit.
 //!
-//! Guard Undo (FR-007 30s window), `Manual Check-In`, and the day-boundary
-//! sweep build on these types but live elsewhere. They should take
-//! [`lock_person`] before touching a `Person`'s records, so they serialize
-//! with scans.
+//! Guard Undo (FR-006, default 30s window) lives in [`undo`], with its HTTP
+//! endpoint in [`undo_http`]. A `Kiosk` handler opens an Undo window for
+//! each recorded scan with [`undo::issue_for_outcome`] after the commit.
+//! `Manual Check-In` and the day-boundary sweep build on these types but
+//! live elsewhere. Every writer takes [`lock_person`] before touching a
+//! `Person`'s records, so it serializes with scans.
 
 pub mod modes;
 pub mod operational_day;
 pub mod record;
+pub mod undo;
+pub mod undo_http;
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
@@ -39,6 +43,9 @@ use crate::realtime::AttendanceChange;
 pub use modes::{ModeAction, OpenSession};
 pub use operational_day::OperationalDay;
 pub use record::{lock_person, publish_outcome, record_scan, record_scan_in};
+pub use undo::{
+    UndoAction, UndoError, UndoGrant, UndoReason, UndoReasonCode, UndoToken, UndoTokenStore, Undone,
+};
 
 /// `Kiosk` prompt for a scan inside the per-person cooldown.
 pub const COOLDOWN_MESSAGE: &str = "Already recorded just now";
