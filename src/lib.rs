@@ -13,6 +13,7 @@ pub mod error;
 pub mod kiosks;
 pub mod realtime;
 pub mod recognition;
+pub mod scan_events;
 pub mod settings;
 
 pub use app::{AppState, router};

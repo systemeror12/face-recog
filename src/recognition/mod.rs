@@ -13,6 +13,9 @@
 //! - [`embedding_store`]: consent-gated `pgvector` embedding storage with the
 //!   5-per-`Person` cap and HNSW cosine top-1-per-`Person` lookup (`T13`,
 //!   `FR-005`, `NFR-003`).
+//! - [`verify`]: the single-shot [`Verifier`] pipeline (`facenox`, then
+//!   `AuraFace` and the HNSW lookup) with typed [`VerificationOutcome`]s and
+//!   deduplicated `Scan Events` (`T14`, `FR-005`, `NFR-004`).
 //!
 //! Every ONNX session in the process must come from [`onnx_environment`],
 //! since ONNX Runtime allows only one environment per process.
@@ -23,6 +26,7 @@ pub mod downloader;
 pub mod embedding_store;
 pub mod facenox;
 pub mod recognizer;
+pub mod verify;
 pub mod yunet;
 
 use std::sync::{Mutex, PoisonError};
@@ -49,6 +53,10 @@ pub use facenox::{
 pub use recognizer::{
     EMBEDDING_DIM, Embedding512, FaceEmbedder, FaceEmbedding, FaceRecognizer, LivenessEstimator,
     LivenessScore, OnnxFaceRecognizer, RecognitionConfig, RecognitionError, UNIT_NORM_TOLERANCE,
+};
+pub use verify::{
+    InactivePerson, SpoofDetected, UnknownFace, VerificationError, VerificationInput,
+    VerificationOutcome, VerificationThresholds, VerifiedMatch, Verifier,
 };
 pub use yunet::{
     BoundingBox, DetectionError, FaceDetection, FaceDetections, FaceDetector, ImageDecodeError,
