@@ -15,6 +15,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "settings.institution.manage": "Change the DO 003 checklist",
   "operators.manage": "Manage Operators",
   "audit.view": "View the Audit Log",
+  "realtime.view": "View live attendance",
 };
 
 /** Switches an `Admin` can set on a `Registrar` or `Guard`. Admin-only permissions stay fixed. */
