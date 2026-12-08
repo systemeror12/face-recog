@@ -10,6 +10,9 @@
 //!   (`T12`, `FR-005`).
 //! - [`facenox`]: `facenox` passive liveness scoring on `128x128` crops.
 //! - [`auraface`]: `AuraFace glintr100` 512-d embeddings on `112x112` crops.
+//! - [`embedding_store`]: consent-gated `pgvector` embedding storage with the
+//!   5-per-`Person` cap and HNSW cosine top-1-per-`Person` lookup (`T13`,
+//!   `FR-005`, `NFR-003`).
 //!
 //! Every ONNX session in the process must come from [`onnx_environment`],
 //! since ONNX Runtime allows only one environment per process.
@@ -17,6 +20,7 @@
 pub mod align;
 pub mod auraface;
 pub mod downloader;
+pub mod embedding_store;
 pub mod facenox;
 pub mod recognizer;
 pub mod yunet;
@@ -33,6 +37,11 @@ pub use auraface::AuraFaceEmbedder;
 pub use downloader::{
     AURAFACE_GLINTR100, DownloadError, DownloadOutcome, FACENOX_ANTISPOOF_98_20, MODEL_MANIFEST,
     ModelDownloader, ModelReport, ModelRole, ModelSpec, YUNET_2023MAR, sha256_file, verify_file,
+};
+pub use embedding_store::{
+    EmbeddingMatch, EmbeddingStoreError, MAX_EMBEDDINGS_PER_PERSON, MAX_TOP_MATCHES, PersonStatus,
+    StoreEmbeddingOptions, StoredEmbedding, best_match, embedding_count, explain_top_matches,
+    store_embedding, store_embedding_in, top_matches,
 };
 pub use facenox::{
     FACENOX_REAL_INDEX, FACENOX_SPOOF_INDEX, FacenoxAntiSpoof, liveness_probability,
