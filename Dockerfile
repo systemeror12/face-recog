@@ -20,12 +20,13 @@ RUN apt-get update \
 WORKDIR /src
 # Build dependencies first against stub sources so they cache across edits.
 COPY Cargo.toml Cargo.lock build.rs ./
-RUN mkdir src \
+RUN mkdir -p src benches \
     && echo 'fn main() {}' > src/main.rs \
-    && touch src/lib.rs \
+    && touch src/lib.rs benches/kiosk_latency.rs \
     && cargo build --release --locked \
-    && rm -rf src
+    && rm -rf src benches
 COPY src ./src
+COPY benches ./benches
 COPY migrations ./migrations
 RUN touch src/main.rs src/lib.rs && cargo build --release --locked
 

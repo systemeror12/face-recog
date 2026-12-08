@@ -13,6 +13,13 @@ path = "src/lib.rs"
 name = "facerecog"
 path = "src/main.rs"
 
+# CPU-only 5,000-Person, 4-Kiosk post-lock latency benchmark (FR-29,
+# NFR-008). Needs PostgreSQL and downloaded weights, so only
+# `cargo bench --bench kiosk_latency` runs it. CI just compiles it.
+[[bench]]
+name = "kiosk_latency"
+harness = false
+
 [dependencies]
 anyhow = "1.0.105"
 argon2 = "0.6.0"

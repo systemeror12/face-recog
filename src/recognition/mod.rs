@@ -18,6 +18,8 @@
 //!   deduplicated `Scan Events` (`T14`, `FR-005`, `NFR-004`).
 //! - [`stability_tracker`]: the per-stream `YuNet` stability lock and
 //!   multi-face guard (`T24`, `FR-004`).
+//! - [`bench_stats`]: nearest-rank latency percentiles and the `NFR-008`
+//!   budget check for the `FR-29` `Kiosk` latency benchmark.
 //! - [`BiometricEngine`]: the shared detector and [`Verifier`] that every
 //!   `Kiosk` scan WebSocket uses (`T24`).
 //!
@@ -26,6 +28,7 @@
 
 pub mod align;
 pub mod auraface;
+pub mod bench_stats;
 pub mod downloader;
 pub mod embedding_store;
 pub mod facenox;
