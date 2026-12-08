@@ -236,6 +236,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     }
 
     let state = AppState::new(pool.clone()).with_cookie_secure(config.cookie_secure);
+    let realtime = state.realtime.clone();
     let app = router(state, &config.web_dist_dir);
     let listener = tokio::net::TcpListener::bind(config.bind_addr)
         .await
@@ -243,7 +244,10 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     tracing::info!(addr = %config.bind_addr, "listening");
 
     axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            realtime.shutdown();
+        })
         .await
         .context("serving HTTP")?;
 

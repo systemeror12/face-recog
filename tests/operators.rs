@@ -84,7 +84,12 @@ async fn nfr_001_nfr_002_admin_lists_operators_with_lockout_and_permissions() {
 
     let admin = entry(&body, "admin.list");
     assert_eq!(admin["has_pin"], false);
-    assert_eq!(permission_keys(admin).len(), 13);
+    let admin_permissions = permission_keys(admin);
+    assert_eq!(
+        admin_permissions.len(),
+        facerecog::auth::Permission::ALL.len()
+    );
+    assert!(admin_permissions.contains(&"realtime.view".to_owned()));
 
     for item in body.as_array().unwrap() {
         let object = item.as_object().unwrap();
