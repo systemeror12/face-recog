@@ -23,7 +23,7 @@ Rust backend (repository root; tests need PostgreSQL + `pgvector` at `TEST_DATAB
 - `cargo run` (or `cargo run -- serve`): applies migrations, then serves `/health`, `/healthz`, `/api/*`, and the built SPA from `WEB_DIST_DIR` (default `web/dist`) on `BIND_ADDR`.
 - `cargo run -- admin bootstrap --username <name> --display-name "<name>"` (or `facerecog admin bootstrap ...` in the container): creates the first `Admin` `Operator` once, applying migrations first, and refuses if any `Admin` exists. It reads the password from `FACERECOG_BOOTSTRAP_PASSWORD`, else one line of piped stdin, else a hidden prompt, never from a flag. There is no web setup route.
 - Session cookies are `Secure` by default. Set `COOKIE_SECURE=false` only for local plain-HTTP development.
-- `facerecog models download` (ONNX weight setup) lands with `T10`.
+- `cargo run -- models download [--models-dir <dir>]` (or `facerecog models download`): fetches the pinned `YuNet 2023mar`, `AuraFace glintr100`, and `facenox` ONNX weights into `MODELS_DIR` (default `models`), verifies size and SHA-256 atomically, and skips already-verified files. Needs no database; see `MODELS.md`.
 
 React + TypeScript SPA (run inside `web/`, `pnpm` version pinned by `packageManager`):
 

@@ -1,9 +1,12 @@
 //! `facerecog` command-line entry point.
 
+use std::path::PathBuf;
+
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 use facerecog::auth::bootstrap::{self, BootstrapError, BootstrapRequest};
-use facerecog::config::EnvSource;
+use facerecog::config::{self, EnvSource};
+use facerecog::recognition::{DownloadOutcome, MODEL_MANIFEST, ModelDownloader, ModelSpec};
 use facerecog::{AppState, Config, db, router};
 use tracing_subscriber::EnvFilter;
 
@@ -31,6 +34,24 @@ enum Command {
         #[command(subcommand)]
         command: AdminCommand,
     },
+    /// ONNX model weights management (ADR 0003).
+    Models {
+        #[command(subcommand)]
+        command: ModelsCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ModelsCommand {
+    /// Download YuNet, AuraFace, and facenox weights and verify their SHA-256.
+    ///
+    /// Files that are already present and verified are skipped. Needs no
+    /// database. See MODELS.md for licenses and provenance caveats.
+    Download {
+        /// Target directory. Defaults to MODELS_DIR, else `models`.
+        #[arg(long, value_name = "DIR")]
+        models_dir: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -55,18 +76,81 @@ async fn main() -> anyhow::Result<()> {
     let env = EnvSource::load();
     init_tracing(&env);
 
-    let config = Config::from_lookup(|key| env.get(key)).context("loading configuration")?;
+    let load_config = || Config::from_lookup(|key| env.get(key)).context("loading configuration");
 
     match cli.command.unwrap_or(Command::Serve) {
-        Command::Serve => serve(config).await,
-        Command::Migrate => migrate(config).await,
+        Command::Serve => serve(load_config()?).await,
+        Command::Migrate => migrate(load_config()?).await,
         Command::Admin {
             command:
                 AdminCommand::Bootstrap {
                     username,
                     display_name,
                 },
-        } => bootstrap_admin(config, username, display_name).await,
+        } => bootstrap_admin(load_config()?, username, display_name).await,
+        // Model setup runs before PostgreSQL exists, so it reads only
+        // MODELS_DIR and never requires DATABASE_URL.
+        Command::Models {
+            command: ModelsCommand::Download { models_dir },
+        } => {
+            let models_dir =
+                models_dir.unwrap_or_else(|| config::models_dir_from_lookup(|key| env.get(key)));
+            download_models(models_dir).await
+        }
+    }
+}
+
+async fn download_models(models_dir: PathBuf) -> anyhow::Result<()> {
+    println!("Fetching ONNX models into {}", models_dir.display());
+    let reports = tokio::task::spawn_blocking(move || {
+        let mut reporter = ProgressReporter::default();
+        ModelDownloader::new().download_all(&models_dir, &MODEL_MANIFEST, &mut |spec, received| {
+            reporter.update(spec, received)
+        })
+    })
+    .await
+    .context("model download task panicked")?
+    .context("downloading models")?;
+
+    for report in &reports {
+        let status = match report.outcome {
+            DownloadOutcome::AlreadyVerified => "already verified, skipped",
+            DownloadOutcome::Downloaded => "downloaded and verified",
+            DownloadOutcome::Replaced => "replaced a file that failed verification",
+        };
+        println!("{}: {status} ({})", report.spec.name, report.path.display());
+    }
+    println!(
+        "All {} models verified. See MODELS.md for licenses.",
+        reports.len()
+    );
+    Ok(())
+}
+
+/// Prints download progress to stderr in 10% steps.
+#[derive(Default)]
+struct ProgressReporter {
+    current: Option<&'static str>,
+    last_step: u64,
+}
+
+impl ProgressReporter {
+    fn update(&mut self, spec: &ModelSpec, received: u64) {
+        if self.current != Some(spec.file_name) {
+            self.current = Some(spec.file_name);
+            self.last_step = 0;
+            eprintln!(
+                "{}: downloading {:.1} MB from {}",
+                spec.name,
+                spec.size_bytes as f64 / 1_000_000.0,
+                spec.url
+            );
+        }
+        let step = received.saturating_mul(10) / spec.size_bytes.max(1);
+        if step > self.last_step {
+            self.last_step = step;
+            eprintln!("{}: {}%", spec.name, step * 10);
+        }
     }
 }
 
