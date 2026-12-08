@@ -34,17 +34,20 @@ sqlx = { version = "0.9.1", default-features = false, features = [
   "uuid",
   "chrono",
 ] }
+tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "signal", "time"] }
 tower-http = { version = "0.7.1", features = ["fs", "trace"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
+# Blocking HTTPS client for `facerecog models download`. Bundled webpki roots
+# keep it working in the slim runtime image, which has no system CA store.
+ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 uuid = { version = "1.29.3", features = ["serde"] }
 zeroize = "1.9.2"
 
 [dev-dependencies]
 http-body-util = "0.1.5"
-tempfile = "3.27.0"
 tower = { version = "0.5.3", features = ["util"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 

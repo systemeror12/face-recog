@@ -16,6 +16,9 @@ pub const DEFAULT_BIND_ADDR: &str = "127.0.0.1:8080";
 pub const DEFAULT_WEB_DIST_DIR: &str = "web/dist";
 /// Default PostgreSQL pool size when `DATABASE_MAX_CONNECTIONS` is unset.
 pub const DEFAULT_DATABASE_MAX_CONNECTIONS: u32 = 10;
+/// Default ONNX model weights directory when `MODELS_DIR` is unset
+/// (ADR 0003). Relative paths resolve against the working directory.
+pub const DEFAULT_MODELS_DIR: &str = "models";
 
 /// Errors raised while reading configuration. Messages name the variable but
 /// never echo its value, so connection strings stay out of logs.
@@ -43,6 +46,9 @@ pub struct Config {
     /// Whether session cookies carry `Secure`. Defaults to `true`; set
     /// `COOKIE_SECURE=false` only for local plain-HTTP development.
     pub cookie_secure: bool,
+    /// Directory holding the verified ONNX model weights that
+    /// `facerecog models download` fetches (ADR 0003).
+    pub models_dir: PathBuf,
 }
 
 impl std::fmt::Debug for Config {
@@ -54,6 +60,7 @@ impl std::fmt::Debug for Config {
             .field("web_dist_dir", &self.web_dist_dir)
             .field("run_migrations", &self.run_migrations)
             .field("cookie_secure", &self.cookie_secure)
+            .field("models_dir", &self.models_dir)
             .finish()
     }
 }
@@ -113,6 +120,8 @@ impl Config {
             })?,
         };
 
+        let models_dir = models_dir_from_lookup(&lookup);
+
         Ok(Self {
             database_url,
             database_max_connections,
@@ -120,8 +129,22 @@ impl Config {
             web_dist_dir,
             run_migrations,
             cookie_secure,
+            models_dir,
         })
     }
+}
+
+/// Reads `MODELS_DIR`, else [`DEFAULT_MODELS_DIR`].
+///
+/// Unlike [`Config::from_lookup`], this needs no `DATABASE_URL`, so
+/// `facerecog models download` runs before PostgreSQL exists.
+pub fn models_dir_from_lookup(lookup: impl Fn(&str) -> Option<String>) -> PathBuf {
+    PathBuf::from(
+        lookup("MODELS_DIR")
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| DEFAULT_MODELS_DIR.into()),
+    )
 }
 
 fn parse_bool(raw: &str) -> Option<bool> {
@@ -185,6 +208,7 @@ mod tests {
         );
         assert!(config.run_migrations);
         assert!(config.cookie_secure);
+        assert_eq!(config.models_dir, PathBuf::from(DEFAULT_MODELS_DIR));
     }
 
     #[test]
@@ -210,12 +234,30 @@ mod tests {
             ("WEB_DIST_DIR", "/srv/web"),
             ("DATABASE_MAX_CONNECTIONS", "4"),
             ("RUN_MIGRATIONS", "false"),
+            ("MODELS_DIR", "/srv/models"),
         ]))
         .unwrap();
+        assert_eq!(config.models_dir, PathBuf::from("/srv/models"));
         assert_eq!(config.bind_addr, "0.0.0.0:9000".parse().unwrap());
         assert_eq!(config.web_dist_dir, PathBuf::from("/srv/web"));
         assert_eq!(config.database_max_connections, 4);
         assert!(!config.run_migrations);
+    }
+
+    #[test]
+    fn nfr_007_models_dir_resolves_without_database_url() {
+        assert_eq!(
+            models_dir_from_lookup(lookup(&[])),
+            PathBuf::from(DEFAULT_MODELS_DIR)
+        );
+        assert_eq!(
+            models_dir_from_lookup(lookup(&[("MODELS_DIR", "  ")])),
+            PathBuf::from(DEFAULT_MODELS_DIR)
+        );
+        assert_eq!(
+            models_dir_from_lookup(lookup(&[("MODELS_DIR", "/srv/models")])),
+            PathBuf::from("/srv/models")
+        );
     }
 
     #[test]
