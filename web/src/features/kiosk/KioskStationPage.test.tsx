@@ -5,6 +5,7 @@ import type { Kiosk } from "../../lib/kiosks.ts";
 import { kioskFixture, sessionFor } from "../../test/fixtures.ts";
 import { callsTo, mockApi, type MockRoutes } from "../../test/mockApi.ts";
 import { renderApp } from "../../test/renderApp.tsx";
+import { installFakeScanSocket } from "../kiosk-scan/testing/fakeScanSocket.ts";
 import {
   FAKE_CAMERAS,
   installFakeCamera,
@@ -41,6 +42,8 @@ describe("KioskStationPage", () => {
 
   beforeEach(() => {
     camera = installFakeCamera();
+    // The scanning stage opens the scan socket. These tests leave it idle.
+    installFakeScanSocket();
   });
   afterEach(() => {
     uninstallFakeBrowser();
