@@ -5,12 +5,20 @@
 //!   5-point landmarks (`T11`, `FR-004`).
 //! - [`align`]: the `112x112` `AuraFace` and `128x128` `facenox` face crops
 //!   (`T11`), consumed by `T12` embedding and anti-spoofing.
+//! - [`recognizer`]: the [`FaceRecognizer`] trait, [`Embedding512`],
+//!   [`FaceEmbedding`], [`LivenessScore`], and [`OnnxFaceRecognizer`]
+//!   (`T12`, `FR-005`).
+//! - [`facenox`]: `facenox` passive liveness scoring on `128x128` crops.
+//! - [`auraface`]: `AuraFace glintr100` 512-d embeddings on `112x112` crops.
 //!
 //! Every ONNX session in the process must come from [`onnx_environment`],
 //! since ONNX Runtime allows only one environment per process.
 
 pub mod align;
+pub mod auraface;
 pub mod downloader;
+pub mod facenox;
+pub mod recognizer;
 pub mod yunet;
 
 use std::sync::{Mutex, PoisonError};
@@ -21,9 +29,17 @@ pub use align::{
     align_auraface_112, align_detection_112, crop_detection_128, crop_facenox_128,
     estimate_arcface_transform,
 };
+pub use auraface::AuraFaceEmbedder;
 pub use downloader::{
     AURAFACE_GLINTR100, DownloadError, DownloadOutcome, FACENOX_ANTISPOOF_98_20, MODEL_MANIFEST,
     ModelDownloader, ModelReport, ModelRole, ModelSpec, YUNET_2023MAR, sha256_file, verify_file,
+};
+pub use facenox::{
+    FACENOX_REAL_INDEX, FACENOX_SPOOF_INDEX, FacenoxAntiSpoof, liveness_probability,
+};
+pub use recognizer::{
+    EMBEDDING_DIM, Embedding512, FaceEmbedder, FaceEmbedding, FaceRecognizer, LivenessEstimator,
+    LivenessScore, OnnxFaceRecognizer, RecognitionConfig, RecognitionError, UNIT_NORM_TOLERANCE,
 };
 pub use yunet::{
     BoundingBox, DetectionError, FaceDetection, FaceDetections, FaceDetector, ImageDecodeError,
