@@ -1,5 +1,12 @@
 import { Lock, ScanFace } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+
+import {
+  BiometricScanView,
+  RecentUndoRail,
+  ScanUndoDialogs,
+  useScanUndo,
+} from "../kiosk-scan/index.ts";
 
 import { CameraErrorOverlay } from "./CameraErrorOverlay.tsx";
 import { CameraPreview } from "./CameraPreview.tsx";
@@ -14,8 +21,8 @@ import { KioskShell } from "./KioskShell.tsx";
 import { KIOSK_BUTTON } from "./kioskStyles.ts";
 import { ModeSwitchDialog } from "./ModeSwitchDialog.tsx";
 import { ReauthModal } from "./ReauthModal.tsx";
-import { ScanStagePlaceholder } from "./ScanStagePlaceholder.tsx";
 import { useCamera } from "./useCamera.ts";
+import type { RailAction } from "./kioskApi.ts";
 import { reauthCopy, useStationControls } from "./useStationControls.ts";
 
 function StationMessage({ children }: { children: ReactNode }) {
@@ -33,7 +40,8 @@ function StationMessage({ children }: { children: ReactNode }) {
 /**
  * `/kiosk`, the fullscreen station for a `Kiosk` session (FR-001, NFR-002).
  * Wires state into the thin {@link KioskShell}: the camera and its recovery
- * overlay, fullscreen loss, the Guard dock, and re-authenticated controls.
+ * overlay, fullscreen loss, the Guard dock, re-authenticated controls, and
+ * the biometric scanning stage with its Undo rail (`T28`, FR-004, FR-006).
  */
 export function KioskStationPage() {
   const current = useCurrentKiosk();
@@ -41,6 +49,8 @@ export function KioskStationPage() {
   const camera = useCamera(readCameraDeviceId());
   const controls = useStationControls(kiosk);
   const fullscreen = useFullscreenLost(controls.exitingRef);
+  const undo = useScanUndo(kiosk?.lock_mode);
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null);
 
   if (!kiosk) {
     return current.isError ? (
@@ -86,6 +96,16 @@ export function KioskStationPage() {
     );
   }
 
+  // Scanning pauses whenever something covers the stage.
+  const scanPaused =
+    overlay !== null ||
+    controls.picking ||
+    controls.intent !== null ||
+    controls.openAction !== null ||
+    undo.step !== null;
+  const handleAction = (action: RailAction) =>
+    action === "undo" ? undo.startLatest() : controls.requestAction(action);
+
   return (
     <>
       <KioskShell
@@ -109,11 +129,31 @@ export function KioskStationPage() {
         }
         feed={
           camera.status === "live" && camera.stream ? (
-            <CameraPreview stream={camera.stream} label="Camera feed" className="size-full opacity-45" />
+            <CameraPreview
+              stream={camera.stream}
+              label="Camera feed"
+              className="size-full opacity-45"
+              onVideoElement={setVideo}
+            />
           ) : null
         }
-        stage={<ScanStagePlaceholder cameraLabel={cameraLabel} />}
-        dock={<GuardDock lockMode={kiosk.lock_mode} onAction={controls.requestAction} />}
+        stage={
+          <BiometricScanView
+            video={camera.status === "live" ? video : null}
+            cameraLabel={cameraLabel}
+            paused={scanPaused}
+            onRecorded={undo.add}
+            rail={
+              <RecentUndoRail
+                items={undo.items}
+                lockMode={kiosk.lock_mode}
+                onUndo={undo.start}
+                banner={undo.banner}
+              />
+            }
+          />
+        }
+        dock={<GuardDock lockMode={kiosk.lock_mode} onAction={handleAction} />}
         footnote={
           unattended
             ? "Unattended. Each Guard action asks for a password or PIN."
@@ -133,6 +173,7 @@ export function KioskStationPage() {
           onCancel={controls.cancelModeChange}
         />
       )}
+      <ScanUndoDialogs undo={undo} unattended={unattended} />
       {controls.intent && (
         <ReauthModal
           {...reauthCopy(controls.intent)}

@@ -4,13 +4,21 @@ export interface CameraPreviewProps {
   stream: MediaStream;
   label: string;
   className?: string;
+  /** Receives the `<video>` while it is mounted, for frame capture (`T28`). */
+  onVideoElement?(video: HTMLVideoElement | null): void;
 }
 
 /**
- * Live, muted, mirrored camera preview. Frames stay in the browser: nothing
- * here records or uploads a snapshot (NFR-004).
+ * Live, muted, mirrored camera preview. Nothing here records or stores a
+ * snapshot (NFR-004). The scanning view reads frames from the `<video>`
+ * through `onVideoElement` and sends them only to the scan socket.
  */
-export function CameraPreview({ stream, label, className = "" }: CameraPreviewProps) {
+export function CameraPreview({
+  stream,
+  label,
+  className = "",
+  onVideoElement,
+}: CameraPreviewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -23,6 +31,14 @@ export function CameraPreview({ stream, label, className = "" }: CameraPreviewPr
       video.srcObject = null;
     };
   }, [stream]);
+
+  useEffect(() => {
+    if (!onVideoElement) {
+      return;
+    }
+    onVideoElement(videoRef.current);
+    return () => onVideoElement(null);
+  }, [onVideoElement]);
 
   return (
     <video
