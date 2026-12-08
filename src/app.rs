@@ -18,6 +18,7 @@ use crate::auth::{self, CookieSettings};
 use crate::db;
 use crate::error::AppError;
 use crate::realtime::{self, RealtimeBus};
+use crate::recognition::BiometricEngine;
 use crate::{kiosks, settings};
 
 /// Upper bound on the database probe inside `/health`.
@@ -33,6 +34,10 @@ pub struct AppState {
     pub realtime: RealtimeBus,
     /// Open Guard Undo windows. Clones share one store.
     pub undo_tokens: UndoTokenStore,
+    /// Face detector and verifier for `Kiosk` scanning. `None` until the
+    /// ONNX models are downloaded, in which case the scan WebSocket reports
+    /// that face scanning is unavailable.
+    pub biometrics: Option<BiometricEngine>,
 }
 
 impl AppState {
@@ -42,7 +47,15 @@ impl AppState {
             cookies: CookieSettings::default(),
             realtime: RealtimeBus::new(),
             undo_tokens: UndoTokenStore::new(),
+            biometrics: None,
         }
+    }
+
+    /// Sets the face detector and verifier used by `Kiosk` scanning. Tests
+    /// pass fakes here so they run without model weights.
+    pub fn with_biometrics(mut self, engine: BiometricEngine) -> Self {
+        self.biometrics = Some(engine);
+        self
     }
 
     /// Sets whether session cookies carry `Secure` (see `COOKIE_SECURE`).
@@ -69,6 +82,8 @@ impl AppState {
 ///   (see [`settings::routes`]).
 /// * `/api/kiosks/*` holds named `Kiosk` listing, activation with takeover,
 ///   and re-authenticated station controls (see [`kiosks::routes`]).
+/// * `GET /api/kiosks/current/scan/ws` is the `Kiosk` face scan WebSocket
+///   (see [`kiosks::scan_ws`]).
 /// * `POST /api/kiosks/current/undo` is the audited Guard Undo (see
 ///   [`attendance::undo_http`]).
 /// * `/api/realtime/*` holds the `Admin`-only live dashboard snapshot and
