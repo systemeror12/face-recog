@@ -11,6 +11,7 @@ import { LoginPage, RequireSession, RouteGuard } from "./features/auth/index.ts"
 import { HomePage } from "./features/home/HomePage.tsx";
 import { NotFoundPage } from "./features/home/NotFoundPage.tsx";
 import { KioskLauncherPage, KioskStationPage } from "./features/kiosk/index.ts";
+import { LiveDashboardPage } from "./features/live-dashboard/index.ts";
 import { PATHS, ROUTE_PERMISSIONS } from "./navigation.ts";
 
 /**
@@ -43,6 +44,14 @@ export const appRoutes: RouteObject[] = [
         element: (
           <RouteGuard permission={ROUTE_PERMISSIONS.kioskLauncher} title="Kiosk">
             <KioskLauncherPage />
+          </RouteGuard>
+        ),
+      },
+      {
+        path: PATHS.liveDashboard.slice(1),
+        element: (
+          <RouteGuard permission={ROUTE_PERMISSIONS.liveDashboard} title="Live attendance">
+            <LiveDashboardPage />
           </RouteGuard>
         ),
       },

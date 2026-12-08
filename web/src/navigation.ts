@@ -1,4 +1,4 @@
-import { BookText, ShieldCheck, SlidersHorizontal, Users, type LucideIcon } from "lucide-react";
+import { Activity, BookText, ShieldCheck, SlidersHorizontal, Users, type LucideIcon } from "lucide-react";
 
 import type { Permission } from "./features/auth/permissions.ts";
 
@@ -8,6 +8,7 @@ export const PATHS = {
   signIn: "/signin",
   /** The fullscreen station for a `Kiosk` session. */
   kioskStation: "/kiosk",
+  liveDashboard: "/live",
   kioskLauncher: (kioskId: string) => `/kiosks/${encodeURIComponent(kioskId)}`,
   settings: "/settings",
   compliance: "/compliance",
@@ -21,6 +22,7 @@ export const PATHS = {
  */
 export const ROUTE_PERMISSIONS = {
   kioskLauncher: "kiosk.activate",
+  liveDashboard: "realtime.view",
   settings: "settings.kiosk.view",
   compliance: "settings.institution.manage",
   operators: "operators.manage",
@@ -36,6 +38,12 @@ export interface ManageLink {
 
 /** Admin links below the `Kiosk` list, hidden without their permission. */
 export const MANAGE_LINKS: readonly ManageLink[] = [
+  {
+    to: PATHS.liveDashboard,
+    label: "Live attendance",
+    permission: ROUTE_PERMISSIONS.liveDashboard,
+    icon: Activity,
+  },
   {
     to: PATHS.settings,
     label: "Kiosk settings",

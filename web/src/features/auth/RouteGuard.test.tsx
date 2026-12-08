@@ -58,6 +58,7 @@ describe("RouteGuard", () => {
     expect(await screen.findByRole("heading", { name: "Operators", level: 1 })).toBeInTheDocument();
     const manage = screen.getByRole("navigation", { name: "Manage" });
     expect(within(manage).getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Live attendance",
       "Kiosk settings",
       "DO 003 checklist",
       "Operators",

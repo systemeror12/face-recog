@@ -18,6 +18,7 @@ export const PERMISSIONS = [
   "settings.institution.manage",
   "operators.manage",
   "audit.view",
+  "realtime.view",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -28,6 +29,7 @@ export const ADMIN_ONLY_PERMISSIONS: ReadonlySet<Permission> = new Set<Permissio
   "settings.institution.manage",
   "operators.manage",
   "audit.view",
+  "realtime.view",
 ]);
 
 export function isAdminOnly(permission: Permission): boolean {

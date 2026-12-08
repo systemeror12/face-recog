@@ -13,6 +13,7 @@ const PRESET_PERMISSIONS: Record<RolePreset, Permission[]> = {
     "kiosk.visitor_register",
     "operators.manage",
     "people.manage",
+    "realtime.view",
     "reports.export",
     "settings.institution.manage",
     "settings.kiosk.manage",
