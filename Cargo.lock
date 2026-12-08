@@ -514,6 +514,7 @@ dependencies = [
  "chrono",
  "clap",
  "dotenvy",
+ "futures-util",
  "getrandom 0.4.3",
  "http-body-util",
  "rpassword",

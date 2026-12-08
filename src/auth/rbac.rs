@@ -12,8 +12,8 @@
 //!   and ignores toggles, so no toggle can strip an `Admin` of operator
 //!   management and leave the install without one.
 //! - [`Permission::is_admin_only`] permissions (operator management, security
-//!   and system settings, the `Audit Log`) are never granted to `Registrar` or
-//!   `Guard`, whatever the toggles say (FR-002).
+//!   and system settings, the `Audit Log`, the live dashboard feed) are never
+//!   granted to `Registrar` or `Guard`, whatever the toggles say (FR-002).
 //! - A `Kiosk` session only carries [`Permission::is_kiosk_scoped`]
 //!   permissions, so a signed-in `Kiosk` browser cannot reach dashboard
 //!   routes even when an `Admin` activated it.
@@ -76,11 +76,15 @@ pub enum Permission {
     OperatorsManage,
     /// Read the `Audit Log`. Admin only.
     AuditView,
+    /// Subscribe to the live `Admin` dashboard feed and read its snapshot
+    /// (today's `Attendance Records`, present headcount, spoof alerts, and
+    /// parked offline sync exceptions). Admin only (FR-008).
+    RealtimeView,
 }
 
 impl Permission {
     /// Every permission, in stable catalog order.
-    pub const ALL: [Permission; 13] = [
+    pub const ALL: [Permission; 14] = [
         Self::PeopleManage,
         Self::AttendanceManage,
         Self::ReportsExport,
@@ -94,6 +98,7 @@ impl Permission {
         Self::SettingsInstitutionManage,
         Self::OperatorsManage,
         Self::AuditView,
+        Self::RealtimeView,
     ];
 
     /// Stable key stored in `operators.permissions` and sent over the API.
@@ -112,6 +117,7 @@ impl Permission {
             Self::SettingsInstitutionManage => "settings.institution.manage",
             Self::OperatorsManage => "operators.manage",
             Self::AuditView => "audit.view",
+            Self::RealtimeView => "realtime.view",
         }
     }
 
@@ -128,6 +134,7 @@ impl Permission {
                 | Self::SettingsInstitutionManage
                 | Self::OperatorsManage
                 | Self::AuditView
+                | Self::RealtimeView
         )
     }
 
@@ -588,6 +595,7 @@ pub mod perm {
         SettingsInstitutionManage,
         OperatorsManage,
         AuditView,
+        RealtimeView,
     );
 }
 

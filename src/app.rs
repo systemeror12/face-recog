@@ -16,6 +16,7 @@ use tower_http::trace::TraceLayer;
 use crate::auth::{self, CookieSettings};
 use crate::db;
 use crate::error::AppError;
+use crate::realtime::{self, RealtimeBus};
 use crate::{kiosks, settings};
 
 /// Upper bound on the database probe inside `/health`.
@@ -27,6 +28,8 @@ pub struct AppState {
     pub pool: PgPool,
     /// Session cookie flags. `Secure` is on unless explicitly disabled.
     pub cookies: CookieSettings,
+    /// Live `Admin` dashboard event bus. Clones share one channel.
+    pub realtime: RealtimeBus,
 }
 
 impl AppState {
@@ -34,12 +37,20 @@ impl AppState {
         Self {
             pool,
             cookies: CookieSettings::default(),
+            realtime: RealtimeBus::new(),
         }
     }
 
     /// Sets whether session cookies carry `Secure` (see `COOKIE_SECURE`).
     pub fn with_cookie_secure(mut self, secure: bool) -> Self {
         self.cookies = CookieSettings { secure };
+        self
+    }
+
+    /// Replaces the realtime bus, for example to share one with a caller or
+    /// to shorten stream timings in tests.
+    pub fn with_realtime(mut self, bus: RealtimeBus) -> Self {
+        self.realtime = bus;
         self
     }
 }
@@ -54,6 +65,8 @@ impl AppState {
 ///   (see [`settings::routes`]).
 /// * `/api/kiosks/*` holds named `Kiosk` listing, activation with takeover,
 ///   and re-authenticated station controls (see [`kiosks::routes`]).
+/// * `/api/realtime/*` holds the `Admin`-only live dashboard snapshot and
+///   SSE stream (see [`realtime`]).
 /// * `/api/*` is reserved for JSON endpoints; unknown paths return JSON 404.
 /// * Everything else is served from `web_dist_dir`, falling back to
 ///   `index.html` so client-side routes load the SPA.
@@ -66,6 +79,7 @@ pub fn router(state: AppState, web_dist_dir: &Path) -> Router {
         .merge(auth::routes::routes())
         .merge(settings::routes::routes())
         .merge(kiosks::routes::routes())
+        .merge(realtime::routes())
         .route("/api", any(api_not_found))
         .route("/api/{*rest}", any(api_not_found))
         .fallback_service(spa)

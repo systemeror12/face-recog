@@ -10,6 +10,7 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod kiosks;
+pub mod realtime;
 pub mod recognition;
 pub mod settings;
 
