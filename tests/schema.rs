@@ -21,13 +21,14 @@ fn sql_state<T>(result: &Result<T, sqlx::Error>) -> Option<String> {
     }
 }
 
-const EXPECTED_TABLES: [&str; 12] = [
+const EXPECTED_TABLES: [&str; 13] = [
     "attendance_records",
     "audit_log",
     "consent_records",
     "face_embeddings",
     "institution_profile",
     "kiosks",
+    "offline_replay_receipts",
     "offline_sync_exceptions",
     "operators",
     "people",
