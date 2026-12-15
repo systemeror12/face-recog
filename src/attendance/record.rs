@@ -1,5 +1,5 @@
-//! Transactional `Attendance Record` writes for verified face scans
-//! (FR-007, FR-008).
+//! Transactional `Attendance Record` writes for face scans and manual entries
+//! (FR-007, FR-008, FR-009).
 
 use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::{PgPool, Postgres, Transaction};
@@ -7,16 +7,15 @@ use uuid::Uuid;
 
 use super::modes::{self, ModeAction, OpenSession};
 use super::operational_day::OperationalDay;
-use super::{AttendanceError, GuardNotice, ScanOutcome, ScanRequest, SessionSummary};
+use super::{
+    AttendanceEntry, AttendanceError, GuardNotice, ScanOutcome, ScanRequest, SessionSummary,
+};
 use crate::realtime::RealtimeBus;
 
 /// First key of the two-key advisory lock taken per `Person` ("ATTD"). The
 /// second key is a hash of the `Person` id. Two-key locks never collide with
 /// the single-key locks used elsewhere (for example `Admin` bootstrap).
 const PERSON_LOCK_NAMESPACE: i32 = 0x4154_5444;
-
-/// `check_in_method` and `check_out_method` for a face scan.
-const FACE: &str = "face";
 
 /// Takes the per-`Person` attendance lock until `tx` commits or rolls back.
 ///
@@ -61,10 +60,24 @@ pub async fn record_scan_in(
     tx: &mut Transaction<'_, Postgres>,
     request: &ScanRequest,
 ) -> Result<ScanOutcome, AttendanceError> {
-    lock_person(tx, request.person_id).await?;
-    // Read only after the lock, in a new statement, so this sees every scan
+    record_entry_in(tx, &AttendanceEntry::from(request)).await
+}
+
+/// Records any [`AttendanceEntry`] inside the caller's transaction, applying
+/// the per-person cooldown and the `Kiosk` mode rules. The caller must commit
+/// and then call [`publish_outcome`]. Rejections write nothing.
+///
+/// This is the one place that opens and closes sessions. Live face scans,
+/// `Manual Check-In`, walk-in `Visitor` check-ins, and offline replays all go
+/// through it.
+pub async fn record_entry_in(
+    tx: &mut Transaction<'_, Postgres>,
+    entry: &AttendanceEntry,
+) -> Result<ScanOutcome, AttendanceError> {
+    lock_person(tx, entry.person_id).await?;
+    // Read only after the lock, in a new statement, so this sees every entry
     // that committed while this one waited.
-    let state = PersonState::load(tx, request.person_id).await?;
+    let state = PersonState::load(tx, entry.person_id).await?;
     match state.person_status.as_deref() {
         None => return Err(AttendanceError::PersonNotFound),
         Some("active") => {}
@@ -74,18 +87,23 @@ pub async fn record_scan_in(
     if let Some(last_recorded_at) = state.last_recorded_at
         && modes::within_cooldown(
             Some(last_recorded_at),
-            request.scanned_at,
+            entry.recorded_at,
             state.scan_cooldown_seconds,
         )
     {
-        return Ok(ScanOutcome::Cooldown {
-            last_recorded_at,
-            cooldown_seconds: state.scan_cooldown_seconds,
-        });
+        if !entry.allow_duplicate {
+            return Ok(ScanOutcome::Cooldown {
+                last_recorded_at,
+                cooldown_seconds: state.scan_cooldown_seconds,
+            });
+        }
+        if entry.recorded_at < last_recorded_at {
+            return Err(AttendanceError::OutOfOrder { last_recorded_at });
+        }
     }
 
-    let today = OperationalDay::at(tx, request.scanned_at).await?.date;
-    match modes::decide(request.mode, state.open_session(), today) {
+    let today = OperationalDay::at(tx, entry.recorded_at).await?.date;
+    match modes::decide(entry.mode, state.open_session(), today) {
         ModeAction::CheckIn { mark_missed } => {
             let guard_notice = match mark_missed {
                 Some(stale) => {
@@ -98,14 +116,14 @@ pub async fn record_scan_in(
                 }
                 None => None,
             };
-            let session = open_session(tx, request, today).await?;
+            let session = open_session(tx, entry, today).await?;
             Ok(ScanOutcome::CheckedIn {
                 session,
                 guard_notice,
             })
         }
         ModeAction::CheckOut(open) => {
-            let session = close_session(tx, open, request).await?;
+            let session = close_session(tx, open, entry).await?;
             Ok(ScanOutcome::CheckedOut { session })
         }
         ModeAction::RejectNoActiveCheckIn => Ok(ScanOutcome::NoActiveCheckIn),
@@ -185,27 +203,30 @@ async fn mark_missed_checkout(
 
 async fn open_session(
     tx: &mut Transaction<'_, Postgres>,
-    request: &ScanRequest,
+    entry: &AttendanceEntry,
     attendance_date: NaiveDate,
 ) -> Result<SessionSummary, sqlx::Error> {
     let record_id = sqlx::query_scalar(
         "INSERT INTO attendance_records
-             (person_id, attendance_date, time_in, status, check_in_method, check_in_kiosk_id)
-         VALUES ($1, $2, $3, 'open', $4, $5)
+             (person_id, attendance_date, time_in, status, check_in_method, check_in_kiosk_id,
+              check_in_operator_id, offline_queued)
+         VALUES ($1, $2, $3, 'open', $4, $5, $6, $7)
          RETURNING id",
     )
-    .bind(request.person_id)
+    .bind(entry.person_id)
     .bind(attendance_date)
-    .bind(request.scanned_at)
-    .bind(FACE)
-    .bind(request.kiosk_id)
+    .bind(entry.recorded_at)
+    .bind(entry.method.as_db_str())
+    .bind(entry.kiosk_id)
+    .bind(entry.method.operator_id())
+    .bind(entry.offline_queued)
     .fetch_one(&mut **tx)
     .await?;
     Ok(SessionSummary {
         record_id,
-        person_id: request.person_id,
+        person_id: entry.person_id,
         attendance_date,
-        time_in: request.scanned_at,
+        time_in: entry.recorded_at,
         time_out: None,
     })
 }
@@ -213,26 +234,29 @@ async fn open_session(
 async fn close_session(
     tx: &mut Transaction<'_, Postgres>,
     open: OpenSession,
-    request: &ScanRequest,
+    entry: &AttendanceEntry,
 ) -> Result<SessionSummary, sqlx::Error> {
     let updated = sqlx::query(
         "UPDATE attendance_records
-         SET status = 'closed', time_out = $2, check_out_method = $3, check_out_kiosk_id = $4
+         SET status = 'closed', time_out = $2, check_out_method = $3, check_out_kiosk_id = $4,
+             check_out_operator_id = $5, offline_queued = offline_queued OR $6
          WHERE id = $1 AND status = 'open'",
     )
     .bind(open.id)
-    .bind(request.scanned_at)
-    .bind(FACE)
-    .bind(request.kiosk_id)
+    .bind(entry.recorded_at)
+    .bind(entry.method.as_db_str())
+    .bind(entry.kiosk_id)
+    .bind(entry.method.operator_id())
+    .bind(entry.offline_queued)
     .execute(&mut **tx)
     .await?;
     expect_one_row(updated.rows_affected())?;
     Ok(SessionSummary {
         record_id: open.id,
-        person_id: request.person_id,
+        person_id: entry.person_id,
         attendance_date: open.attendance_date,
         time_in: open.time_in,
-        time_out: Some(request.scanned_at),
+        time_out: Some(entry.recorded_at),
     })
 }
 
