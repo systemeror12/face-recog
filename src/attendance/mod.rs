@@ -110,9 +110,19 @@ impl EntryMethod {
     }
 }
 
+/// Walk-in `Visitor` details of one campus visit (FR-012), stored on its
+/// `Attendance Record`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VisitDetails<'a> {
+    pub purpose: &'a str,
+    pub host: &'a str,
+    /// The physical pass handed out, unique among open visits only.
+    pub pass_no: &'a str,
+}
+
 /// One entry to record with [`record_entry_in`], whatever captured it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AttendanceEntry {
+pub struct AttendanceEntry<'a> {
     pub person_id: Uuid,
     /// The `Kiosk` that captured the entry.
     pub kiosk_id: Uuid,
@@ -131,9 +141,11 @@ pub struct AttendanceEntry {
     /// [`ScanOutcome::Cooldown`]. An entry earlier than the latest recorded
     /// one still fails, with [`AttendanceError::OutOfOrder`].
     pub allow_duplicate: bool,
+    /// Stored when the entry opens a session. A check-out ignores it.
+    pub visit: Option<VisitDetails<'a>>,
 }
 
-impl From<&ScanRequest> for AttendanceEntry {
+impl From<&ScanRequest> for AttendanceEntry<'_> {
     fn from(scan: &ScanRequest) -> Self {
         Self {
             person_id: scan.person_id,
@@ -143,6 +155,7 @@ impl From<&ScanRequest> for AttendanceEntry {
             method: EntryMethod::Face,
             offline_queued: false,
             allow_duplicate: false,
+            visit: None,
         }
     }
 }

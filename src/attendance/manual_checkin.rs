@@ -397,6 +397,7 @@ pub async fn record_manual_in(
         },
         offline_queued: entry.offline_queued,
         allow_duplicate: false,
+        visit: None,
     };
     let mut overridden_duplicate = None;
     // Try without the override first, so the Audit Log says whether it was

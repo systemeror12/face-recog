@@ -16,6 +16,7 @@ pub mod realtime;
 pub mod recognition;
 pub mod scan_events;
 pub mod settings;
+pub mod visitors;
 
 pub use app::{AppState, router};
 pub use config::Config;
