@@ -7,6 +7,7 @@ import {
   ScanUndoDialogs,
   useScanUndo,
 } from "../kiosk-scan/index.ts";
+import { ManualCheckInDrawer } from "../manual-checkin/index.ts";
 
 import { CameraErrorOverlay } from "./CameraErrorOverlay.tsx";
 import { CameraPreview } from "./CameraPreview.tsx";
@@ -41,7 +42,8 @@ function StationMessage({ children }: { children: ReactNode }) {
  * `/kiosk`, the fullscreen station for a `Kiosk` session (FR-001, NFR-002).
  * Wires state into the thin {@link KioskShell}: the camera and its recovery
  * overlay, fullscreen loss, the Guard dock, re-authenticated controls, and
- * the biometric scanning stage with its Undo rail (`T28`, FR-004, FR-006).
+ * the biometric scanning stage with its Undo rail (`T28`, FR-004, FR-006),
+ * and the `Manual Check-In` drawer (`T29`, FR-009).
  */
 export function KioskStationPage() {
   const current = useCurrentKiosk();
@@ -161,7 +163,21 @@ export function KioskStationPage() {
         }
         drawer={
           controls.openAction && (
-            <GuardActionDrawer action={controls.openAction} onClose={controls.closeAction} />
+            <GuardActionDrawer
+              key={controls.openAction}
+              action={controls.openAction}
+              onClose={controls.closeAction}
+            >
+              {controls.openAction === "manual_check_in" ? (
+                <ManualCheckInDrawer
+                  mode={kiosk.mode}
+                  credential={controls.actionCredential}
+                  onRecorded={undo.add}
+                  onRegisterVisitor={() => controls.switchAction("visitor_register")}
+                  onClose={controls.closeAction}
+                />
+              ) : null}
+            </GuardActionDrawer>
           )
         }
         overlay={overlay}
