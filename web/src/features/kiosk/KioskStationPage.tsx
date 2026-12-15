@@ -1,6 +1,7 @@
 import { Lock, ScanFace } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 
+import { useAuth } from "../auth/index.ts";
 import {
   BiometricScanView,
   RecentUndoRail,
@@ -14,6 +15,11 @@ import {
   useOfflineSync,
   withConnectionCheck,
 } from "../offline/index.ts";
+import {
+  GuardSyncExceptions,
+  usePendingExceptionCount,
+  useRefreshSyncExceptions,
+} from "../sync-exceptions/index.ts";
 
 import { CameraErrorOverlay } from "./CameraErrorOverlay.tsx";
 import { CameraPreview } from "./CameraPreview.tsx";
@@ -29,7 +35,7 @@ import { KIOSK_BUTTON } from "./kioskStyles.ts";
 import { ModeSwitchDialog } from "./ModeSwitchDialog.tsx";
 import { ReauthModal } from "./ReauthModal.tsx";
 import { useCamera } from "./useCamera.ts";
-import type { RailAction } from "./kioskApi.ts";
+import type { GuardAction } from "./kioskApi.ts";
 import { reauthCopy, useStationControls } from "./useStationControls.ts";
 
 function StationMessage({ children }: { children: ReactNode }) {
@@ -49,15 +55,23 @@ function StationMessage({ children }: { children: ReactNode }) {
  * Wires state into the thin {@link KioskShell}: the camera and its recovery
  * overlay, fullscreen loss, the Guard dock, re-authenticated controls, and
  * the biometric scanning stage with its Undo rail (`T28`, FR-004, FR-006),
- * the `Manual Check-In` drawer (`T29`, FR-009), and offline mode with its
- * queue and replay (`T30`, FR-010).
+ * the `Manual Check-In` drawer (`T29`, FR-009), offline mode with its queue
+ * and replay (`T30`, FR-010), and Offline Sync Exceptions (`T31`, FR-010).
  */
 export function KioskStationPage() {
   const current = useCurrentKiosk();
   const kiosk = current.data;
   const camera = useCamera(readCameraDeviceId());
-  // Offline Sync Exceptions (`T31`) read `offline.parkedCount` and can pass `onExceptionsParked`.
-  const offline = useOfflineSync({ kioskId: kiosk?.id });
+  const { can } = useAuth();
+  const refreshExceptions = useRefreshSyncExceptions();
+  const offline = useOfflineSync({
+    kioskId: kiosk?.id,
+    onExceptionsParked: () => void refreshExceptions(),
+  });
+  const pendingExceptions = usePendingExceptionCount(
+    kiosk?.id,
+    !offline.offline && can("kiosk.manual_check_in"),
+  );
   const { checkConnection } = offline;
   const controls = useStationControls(kiosk, offline);
   const fullscreen = useFullscreenLost(controls.exitingRef);
@@ -121,7 +135,7 @@ export function KioskStationPage() {
     controls.intent !== null ||
     controls.openAction !== null ||
     undo.step !== null;
-  const handleAction = (action: RailAction) =>
+  const handleAction = (action: GuardAction) =>
     action === "undo" ? undo.startLatest() : controls.requestAction(action);
 
   return (
@@ -175,7 +189,13 @@ export function KioskStationPage() {
             />
           </>
         }
-        dock={<GuardDock lockMode={kiosk.lock_mode} onAction={handleAction} />}
+        dock={
+          <GuardDock
+            lockMode={kiosk.lock_mode}
+            onAction={handleAction}
+            pendingExceptions={pendingExceptions}
+          />
+        }
         footnote={
           unattended && offline.offline
             ? "Unattended and offline. Manual Check-In opens without a password or PIN."
@@ -190,7 +210,14 @@ export function KioskStationPage() {
               action={controls.openAction}
               onClose={controls.closeAction}
             >
-              {controls.openAction !== "manual_check_in" ? null : controls.drawerOffline ? (
+              {controls.openAction === "sync_exceptions" ? (
+                <GuardSyncExceptions
+                  kioskId={kiosk.id}
+                  credential={controls.actionCredential}
+                  offline={offline.offline}
+                  checkConnection={checkConnection}
+                />
+              ) : controls.openAction !== "manual_check_in" ? null : controls.drawerOffline ? (
                 <OfflineManualCheckIn
                   key="offline"
                   kiosk={kiosk}

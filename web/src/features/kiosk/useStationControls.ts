@@ -8,19 +8,20 @@ import { leaveFullscreen } from "./fullscreen.ts";
 import {
   CURRENT_KIOSK_QUERY_KEY,
   exitKiosk,
-  type RailAction,
+  type GuardAction,
   type ReauthCredential,
   switchKioskMode,
+  unlockingAction,
   unlockRail,
 } from "./kioskApi.ts";
-import { RAIL_ACTION_LABELS } from "./kioskLabels.ts";
+import { GUARD_ACTION_LABELS } from "./kioskLabels.ts";
 import type { ModeChange } from "./ModeSwitchDialog.tsx";
 
 /** A station control waiting for `Operator` re-authentication. */
 export type ReauthIntent =
   | { kind: "exit" }
   | { kind: "mode"; change: ModeChange }
-  | { kind: "rail"; action: RailAction };
+  | { kind: "rail"; action: GuardAction };
 
 /**
  * The open Guard drawer. `credential` is the secret that unlocked it on an
@@ -28,14 +29,14 @@ export type ReauthIntent =
  * only in this React state and goes away with the drawer (NFR-002).
  */
 interface OpenDrawer {
-  action: RailAction;
+  action: GuardAction;
   credential: ReauthCredential | null;
   /** An offline entry was saved. Its receipt stays up if the connection returns. */
   queued?: boolean;
 }
 
 /** Guard actions that work without the server (FR-010). `T32` adds `visitor_register`. */
-const OFFLINE_ACTIONS: readonly RailAction[] = ["manual_check_in"];
+const OFFLINE_ACTIONS: readonly GuardAction[] = ["manual_check_in"];
 
 export interface ReauthCopy {
   title: string;
@@ -59,7 +60,7 @@ export function reauthCopy(intent: ReauthIntent): ReauthCopy {
       };
     case "rail":
       return {
-        title: RAIL_ACTION_LABELS[intent.action],
+        title: GUARD_ACTION_LABELS[intent.action],
         description: "This Kiosk is Unattended, so Guard actions need an Operator.",
         confirmLabel: "Unlock",
       };
@@ -102,7 +103,7 @@ export function useStationControls(
   }, []);
 
   const requestAction = useCallback(
-    (action: RailAction) => {
+    (action: GuardAction) => {
       if (unattended && !(offline && OFFLINE_ACTIONS.includes(action))) {
         setIntent({ kind: "rail", action });
       } else {
@@ -113,7 +114,7 @@ export function useStationControls(
   );
   /** Moves the open drawer to another Guard action without unlocking again. */
   const switchAction = useCallback(
-    (action: RailAction) => setDrawer((open) => open && { ...open, action }),
+    (action: GuardAction) => setDrawer((open) => open && { ...open, action }),
     [],
   );
   const markQueued = useCallback(() => setDrawer((open) => open && { ...open, queued: true }), []);
@@ -146,7 +147,7 @@ export function useStationControls(
         return;
       }
       try {
-        await unlockRail(credential, intent.action);
+        await unlockRail(credential, unlockingAction(intent.action));
       } catch (error) {
         const usable = OFFLINE_ACTIONS.includes(intent.action) && mayBeUnreachable(error);
         if (!usable || (await checkConnection())) {

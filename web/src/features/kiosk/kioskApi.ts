@@ -65,6 +65,17 @@ export type ReauthCredential = { pin: string } | { password: string };
 /** A Guard rail action (`RailAction`). */
 export type RailAction = "undo" | "manual_check_in" | "visitor_register";
 
+/** What the Guard dock opens: a rail action, or Offline Sync Exceptions (`T31`). */
+export type GuardAction = RailAction | "sync_exceptions";
+
+/**
+ * The rail action that unlocks `action`. Resolving a sync exception follows
+ * the `Manual Check-In` rules on the server (`src/sync_exceptions/resolve.rs`).
+ */
+export function unlockingAction(action: GuardAction): RailAction {
+  return action === "sync_exceptions" ? "manual_check_in" : action;
+}
+
 export interface ReauthSummary {
   operator_id: string;
   username: string;

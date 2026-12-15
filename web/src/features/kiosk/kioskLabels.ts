@@ -1,5 +1,5 @@
 import type { KioskMode, LockMode } from "../../lib/kiosks.ts";
-import type { RailAction } from "./kioskApi.ts";
+import type { GuardAction } from "./kioskApi.ts";
 
 export interface Choice<T extends string> {
   value: T;
@@ -36,8 +36,9 @@ export function lockLabel(lockMode: LockMode): string {
   return LOCK_CHOICES.find((choice) => choice.value === lockMode)?.label ?? lockMode;
 }
 
-export const RAIL_ACTION_LABELS: Record<RailAction, string> = {
+export const GUARD_ACTION_LABELS: Record<GuardAction, string> = {
   undo: "Undo last scan",
   manual_check_in: "Manual Check-In",
   visitor_register: "Walk-in Visitor",
+  sync_exceptions: "Sync Exceptions",
 };

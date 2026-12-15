@@ -62,6 +62,7 @@ describe("KioskStationPage", () => {
       "Undo last scan",
       "Manual Check-In",
       "Walk-in Visitor",
+      "Sync Exceptions",
     ]);
     expect(screen.getByText("Attended. Guard actions open right away.")).toBeInTheDocument();
   });

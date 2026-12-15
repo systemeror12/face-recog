@@ -92,7 +92,10 @@ export interface AttendanceUpdatedPayload {
   headcount: Headcount;
 }
 
-/** Payload of `sync_exception_parked`. Only the count matters here (the panel is `T31`). */
+/**
+ * Payload of `sync_exception_parked`. Only the count is used: the panel loads
+ * the exceptions itself (`features/sync-exceptions`).
+ */
 export interface SyncExceptionParkedPayload {
   exception_id: string;
   kiosk_id: string;
@@ -100,11 +103,18 @@ export interface SyncExceptionParkedPayload {
   pending_count: number;
 }
 
-/** One live event: SSE `data` of `attendance_updated`, `spoof_alert`, or `sync_exception_parked`. */
+/** Payload of `sync_exception_resolved`, also sent for a dismissal. */
+export interface SyncExceptionResolvedPayload extends SyncExceptionParkedPayload {
+  status: "resolved" | "dismissed";
+  resolved_at: string;
+}
+
+/** One live event: the SSE `data` of any of {@link REALTIME_EVENT_TYPES}. */
 export type RealtimeEnvelope = { sequence: number; published_at: string } & (
   | { type: "attendance_updated"; payload: AttendanceUpdatedPayload }
   | { type: "spoof_alert"; payload: SpoofAlert }
   | { type: "sync_exception_parked"; payload: SyncExceptionParkedPayload }
+  | { type: "sync_exception_resolved"; payload: SyncExceptionResolvedPayload }
 );
 
 export type RealtimeEventType = RealtimeEnvelope["type"];
@@ -113,6 +123,7 @@ export const REALTIME_EVENT_TYPES: readonly RealtimeEventType[] = [
   "attendance_updated",
   "spoof_alert",
   "sync_exception_parked",
+  "sync_exception_resolved",
 ];
 
 /** `GET /api/realtime/snapshot`. Needs `realtime.view`. */
