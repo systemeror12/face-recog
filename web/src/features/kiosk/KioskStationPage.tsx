@@ -1,5 +1,5 @@
 import { Lock, ScanFace } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 
 import {
   BiometricScanView,
@@ -7,7 +7,13 @@ import {
   ScanUndoDialogs,
   useScanUndo,
 } from "../kiosk-scan/index.ts";
-import { ManualCheckInDrawer } from "../manual-checkin/index.ts";
+import { ManualCheckInDrawer, onlineManualCheckIn } from "../manual-checkin/index.ts";
+import {
+  OfflineBanner,
+  OfflineManualCheckIn,
+  useOfflineSync,
+  withConnectionCheck,
+} from "../offline/index.ts";
 
 import { CameraErrorOverlay } from "./CameraErrorOverlay.tsx";
 import { CameraPreview } from "./CameraPreview.tsx";
@@ -43,16 +49,24 @@ function StationMessage({ children }: { children: ReactNode }) {
  * Wires state into the thin {@link KioskShell}: the camera and its recovery
  * overlay, fullscreen loss, the Guard dock, re-authenticated controls, and
  * the biometric scanning stage with its Undo rail (`T28`, FR-004, FR-006),
- * and the `Manual Check-In` drawer (`T29`, FR-009).
+ * the `Manual Check-In` drawer (`T29`, FR-009), and offline mode with its
+ * queue and replay (`T30`, FR-010).
  */
 export function KioskStationPage() {
   const current = useCurrentKiosk();
   const kiosk = current.data;
   const camera = useCamera(readCameraDeviceId());
-  const controls = useStationControls(kiosk);
+  // Offline Sync Exceptions (`T31`) read `offline.parkedCount` and can pass `onExceptionsParked`.
+  const offline = useOfflineSync({ kioskId: kiosk?.id });
+  const { checkConnection } = offline;
+  const controls = useStationControls(kiosk, offline);
   const fullscreen = useFullscreenLost(controls.exitingRef);
   const undo = useScanUndo(kiosk?.lock_mode);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
+  const onlineSource = useMemo(
+    () => withConnectionCheck(onlineManualCheckIn, checkConnection),
+    [checkConnection],
+  );
 
   if (!kiosk) {
     return current.isError ? (
@@ -98,8 +112,10 @@ export function KioskStationPage() {
     );
   }
 
-  // Scanning pauses whenever something covers the stage.
+  // Scanning pauses whenever something covers the stage, and without a network.
+  // After a dropped socket it stays on, so the socket keeps reconnecting.
   const scanPaused =
+    offline.browserOffline ||
     overlay !== null ||
     controls.picking ||
     controls.intent !== null ||
@@ -140,26 +156,32 @@ export function KioskStationPage() {
           ) : null
         }
         stage={
-          <BiometricScanView
-            video={camera.status === "live" ? video : null}
-            cameraLabel={cameraLabel}
-            paused={scanPaused}
-            onRecorded={undo.add}
-            rail={
-              <RecentUndoRail
-                items={undo.items}
-                lockMode={kiosk.lock_mode}
-                onUndo={undo.start}
-                banner={undo.banner}
-              />
-            }
-          />
+          <>
+            <OfflineBanner {...offline} />
+            <BiometricScanView
+              video={camera.status === "live" ? video : null}
+              cameraLabel={cameraLabel}
+              paused={scanPaused}
+              onRecorded={undo.add}
+              onConnectionChange={offline.reportConnection}
+              rail={
+                <RecentUndoRail
+                  items={undo.items}
+                  lockMode={kiosk.lock_mode}
+                  onUndo={undo.start}
+                  banner={undo.banner}
+                />
+              }
+            />
+          </>
         }
         dock={<GuardDock lockMode={kiosk.lock_mode} onAction={handleAction} />}
         footnote={
-          unattended
-            ? "Unattended. Each Guard action asks for a password or PIN."
-            : "Attended. Guard actions open right away."
+          unattended && offline.offline
+            ? "Unattended and offline. Manual Check-In opens without a password or PIN."
+            : unattended
+              ? "Unattended. Each Guard action asks for a password or PIN."
+              : "Attended. Guard actions open right away."
         }
         drawer={
           controls.openAction && (
@@ -168,15 +190,25 @@ export function KioskStationPage() {
               action={controls.openAction}
               onClose={controls.closeAction}
             >
-              {controls.openAction === "manual_check_in" ? (
+              {controls.openAction !== "manual_check_in" ? null : controls.drawerOffline ? (
+                <OfflineManualCheckIn
+                  key="offline"
+                  kiosk={kiosk}
+                  enqueue={offline.enqueue}
+                  onQueued={controls.markQueued}
+                  onClose={controls.closeAction}
+                />
+              ) : (
                 <ManualCheckInDrawer
+                  key="online"
                   mode={kiosk.mode}
                   credential={controls.actionCredential}
                   onRecorded={undo.add}
                   onRegisterVisitor={() => controls.switchAction("visitor_register")}
                   onClose={controls.closeAction}
+                  source={onlineSource}
                 />
-              ) : null}
+              )}
             </GuardActionDrawer>
           )
         }
