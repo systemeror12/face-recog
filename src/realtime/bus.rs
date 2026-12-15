@@ -27,7 +27,9 @@ use sqlx::PgPool;
 use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
 
-use super::events::{AttendanceChange, AttendanceUpdated, SpoofAlert, SyncExceptionParked};
+use super::events::{
+    AttendanceChange, AttendanceUpdated, SpoofAlert, SyncExceptionParked, SyncExceptionResolved,
+};
 
 /// Default number of events a subscriber may fall behind before it lags.
 pub const DEFAULT_CAPACITY: usize = 256;
@@ -47,6 +49,8 @@ pub enum RealtimeEvent {
     SpoofAlert(SpoofAlert),
     /// An offline sync replay parked an entry for Guard or Admin review.
     SyncExceptionParked(SyncExceptionParked),
+    /// A Guard or Admin resolved or dismissed a parked entry.
+    SyncExceptionResolved(SyncExceptionResolved),
 }
 
 impl RealtimeEvent {
@@ -56,6 +60,7 @@ impl RealtimeEvent {
             Self::AttendanceUpdated(_) => "attendance_updated",
             Self::SpoofAlert(_) => "spoof_alert",
             Self::SyncExceptionParked(_) => "sync_exception_parked",
+            Self::SyncExceptionResolved(_) => "sync_exception_resolved",
         }
     }
 }
@@ -75,6 +80,12 @@ impl From<SpoofAlert> for RealtimeEvent {
 impl From<SyncExceptionParked> for RealtimeEvent {
     fn from(event: SyncExceptionParked) -> Self {
         Self::SyncExceptionParked(event)
+    }
+}
+
+impl From<SyncExceptionResolved> for RealtimeEvent {
+    fn from(event: SyncExceptionResolved) -> Self {
+        Self::SyncExceptionResolved(event)
     }
 }
 
@@ -309,6 +320,25 @@ impl RealtimeBus {
         }
         .await;
         self.publish_loaded(loaded, "sync_exception_parked", exception_id)
+    }
+
+    /// Loads settled offline sync exception `exception_id` and publishes a
+    /// `sync_exception_resolved` event. Same return and error rules as
+    /// [`RealtimeBus::publish_attendance_updated`].
+    pub async fn publish_sync_exception_resolved(
+        &self,
+        pool: &PgPool,
+        exception_id: Uuid,
+    ) -> Option<u64> {
+        if self.subscriber_count() == 0 {
+            return None;
+        }
+        let loaded = async {
+            let mut conn = pool.acquire().await?;
+            SyncExceptionResolved::load(&mut conn, exception_id).await
+        }
+        .await;
+        self.publish_loaded(loaded, "sync_exception_resolved", exception_id)
     }
 
     fn publish_loaded<E: Into<RealtimeEvent>>(

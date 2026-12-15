@@ -469,7 +469,7 @@ async fn fr_008_operational_day_respects_school_timezone_and_rollover() {
 }
 
 #[tokio::test]
-async fn fr_008_nfr_003_admin_stream_delivers_all_three_event_types_without_pii() {
+async fn fr_008_nfr_003_admin_stream_delivers_every_event_type_without_pii() {
     let f = fixture().await;
     let pool = &f.db.pool;
     let day = current_day(pool).await;
@@ -559,6 +559,35 @@ async fn fr_008_nfr_003_admin_stream_delivers_all_three_event_types_without_pii(
     let mut conn = pool.acquire().await.unwrap();
     assert_eq!(pending_sync_exception_count(&mut conn).await.unwrap(), 1);
     drop(conn);
+
+    // A pending exception is not a resolved one.
+    assert_eq!(
+        f.bus.publish_sync_exception_resolved(pool, exception).await,
+        None
+    );
+    sqlx::query(
+        "UPDATE offline_sync_exceptions
+         SET status = 'dismissed', resolved_at = now(), resolved_by_operator_id = $2,
+             resolution_note = $3
+         WHERE id = $1",
+    )
+    .bind(exception)
+    .bind(f.admin_id)
+    .bind(QUEUED_LOOKUP)
+    .execute(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        f.bus.publish_sync_exception_resolved(pool, exception).await,
+        Some(5)
+    );
+    let event = stream.expect("sync_exception_resolved").await;
+    assert_no_restricted_values(&event.raw);
+    let payload = &event.data["payload"];
+    assert_eq!(payload["exception_id"], exception.to_string());
+    assert_eq!(payload["kiosk_name"], "Main Gate");
+    assert_eq!(payload["status"], "dismissed");
+    assert_eq!(payload["pending_count"], 0);
 
     // Closing the connection releases the subscription.
     drop(stream);

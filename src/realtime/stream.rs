@@ -6,9 +6,9 @@
 //!
 //! - `ready`: `{"sequence": n}`, the bus sequence when the subscription
 //!   started. Load the snapshot after this arrives.
-//! - `attendance_updated`, `spoof_alert`, `sync_exception_parked`: the
-//!   JSON [`super::bus::Envelope`] (`sequence`, `published_at`, `type`,
-//!   `payload`).
+//! - `attendance_updated`, `spoof_alert`, `sync_exception_parked`,
+//!   `sync_exception_resolved`: the JSON [`super::bus::Envelope`]
+//!   (`sequence`, `published_at`, `type`, `payload`).
 //! - `resync`: `{"skipped": n}` when this client fell too far behind. The
 //!   stream then ends. Reconnect and reload the snapshot.
 //! - `session_ended`: `{}` when a periodic re-check finds the session

@@ -115,7 +115,7 @@ pub async fn park_in(
 
 /// Whether the payload holds a number that is some `Person`'s `LRN`, for
 /// example one typed as a `STUDENT_NO`.
-async fn holds_stored_lrn(
+pub(super) async fn holds_stored_lrn(
     conn: &mut PgConnection,
     payload: &QueuedPayload,
 ) -> Result<bool, sqlx::Error> {

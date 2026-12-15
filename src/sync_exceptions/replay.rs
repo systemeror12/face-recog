@@ -701,7 +701,8 @@ async fn settle(
     }
 }
 
-fn recorded(outcome: &ScanOutcome) -> Result<(Uuid, EntryOutcome), AppError> {
+/// The `Attendance Record` a recorded outcome wrote, and how.
+pub(super) fn recorded(outcome: &ScanOutcome) -> Result<(Uuid, EntryOutcome), AppError> {
     match outcome {
         ScanOutcome::CheckedIn { session, .. } => Ok((session.record_id, EntryOutcome::CheckedIn)),
         ScanOutcome::CheckedOut { session } => Ok((session.record_id, EntryOutcome::CheckedOut)),

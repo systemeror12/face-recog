@@ -4,7 +4,10 @@
 //! An offline `Kiosk` queues entries in the browser. When the connection
 //! returns it sends them to [`replay`], which records each valid entry as an
 //! `Attendance Record` and parks every other one with [`park`] in
-//! `offline_sync_exceptions`, so no entry is silently dropped.
+//! `offline_sync_exceptions`, so no entry is silently dropped. A `Guard` sees
+//! the exceptions of their `Kiosk`, and an `Admin` all of them, with [`list`],
+//! and settles each with one of [`resolve_retry`], [`resolve_match`], and
+//! [`resolve_dismiss`]. [`resolve`] holds what those three share.
 //!
 //! This module holds what replay and exception resolution share: the queued
 //! entry ([`QueuedEntry`], [`QueuedPayload`]) and the two sets of codes.
@@ -18,8 +21,13 @@
 //! whose identifier is typed and not an `LRN`, so a resolution handler can
 //! deserialize it, edit it, and pass it to [`replay::apply_in`].
 
+pub mod list;
 pub mod park;
 pub mod replay;
+pub mod resolve;
+pub mod resolve_dismiss;
+pub mod resolve_match;
+pub mod resolve_retry;
 
 use chrono::{DateTime, Datelike, Utc};
 use serde::{Deserialize, Serialize};
@@ -398,6 +406,14 @@ fn names_lrn(text: &str) -> bool {
     })
 }
 
+/// Whether free text names an `LRN` or holds a number as long as one.
+fn holds_lrn_like(text: &str) -> bool {
+    names_lrn(text)
+        || text
+            .split(|c: char| !c.is_ascii_digit())
+            .any(|digits| digits.len() == LRN_DIGITS)
+}
+
 /// One entry of an offline queue. It has no `Debug`, like its payload.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 pub struct QueuedEntry {
@@ -431,6 +447,10 @@ impl QueuedEntry {
 /// Routes mounted under the application router.
 pub fn routes() -> axum::Router<AppState> {
     replay::routes()
+        .merge(list::routes())
+        .merge(resolve_retry::routes())
+        .merge(resolve_match::routes())
+        .merge(resolve_dismiss::routes())
 }
 
 #[cfg(test)]

@@ -277,6 +277,42 @@ impl SyncExceptionParked {
     }
 }
 
+/// Payload of a `sync_exception_resolved` event. Who resolved it and their
+/// note stay server-side.
+#[derive(Debug, Clone, PartialEq, Serialize, sqlx::FromRow)]
+pub struct SyncExceptionResolved {
+    pub exception_id: Uuid,
+    pub kiosk_id: Uuid,
+    pub kiosk_name: String,
+    /// `resolved` or `dismissed`.
+    pub status: String,
+    pub resolved_at: DateTime<Utc>,
+    /// Pending offline sync exceptions left across all `Kiosks`.
+    pub pending_count: i64,
+}
+
+impl SyncExceptionResolved {
+    /// Loads a settled exception and the pending count. `None` if it does not
+    /// exist or is still pending.
+    pub async fn load(
+        conn: &mut PgConnection,
+        exception_id: Uuid,
+    ) -> Result<Option<Self>, sqlx::Error> {
+        sqlx::query_as(
+            "SELECT e.id AS exception_id, e.kiosk_id, k.name AS kiosk_name, e.status,
+                    e.resolved_at,
+                    (SELECT count(*) FROM offline_sync_exceptions WHERE status = 'pending')
+                        AS pending_count
+             FROM offline_sync_exceptions AS e
+             JOIN kiosks AS k ON k.id = e.kiosk_id
+             WHERE e.id = $1 AND e.status <> 'pending'",
+        )
+        .bind(exception_id)
+        .fetch_optional(&mut *conn)
+        .await
+    }
+}
+
 /// Pending offline sync exceptions across all `Kiosks`.
 pub async fn pending_sync_exception_count(conn: &mut PgConnection) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar("SELECT count(*) FROM offline_sync_exceptions WHERE status = 'pending'")
