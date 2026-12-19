@@ -59,6 +59,7 @@ describe("RouteGuard", () => {
     const manage = screen.getByRole("navigation", { name: "Manage" });
     expect(within(manage).getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Live attendance",
+      "Sync Exceptions",
       "Kiosk settings",
       "DO 003 checklist",
       "Operators",

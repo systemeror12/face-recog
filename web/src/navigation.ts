@@ -1,4 +1,12 @@
-import { Activity, BookText, ShieldCheck, SlidersHorizontal, Users, type LucideIcon } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  BookText,
+  ShieldCheck,
+  SlidersHorizontal,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 
 import type { Permission } from "./features/auth/permissions.ts";
 
@@ -9,6 +17,8 @@ export const PATHS = {
   /** The fullscreen station for a `Kiosk` session. */
   kioskStation: "/kiosk",
   liveDashboard: "/live",
+  /** Campus-wide Offline Sync Exceptions, linked from the live dashboard. */
+  syncExceptions: "/sync-exceptions",
   kioskLauncher: (kioskId: string) => `/kiosks/${encodeURIComponent(kioskId)}`,
   settings: "/settings",
   compliance: "/compliance",
@@ -23,6 +33,8 @@ export const PATHS = {
 export const ROUTE_PERMISSIONS = {
   kioskLauncher: "kiosk.activate",
   liveDashboard: "realtime.view",
+  /** The server lists every `Kiosk` to an `Admin` only, as `realtime.view` does. */
+  syncExceptions: "realtime.view",
   settings: "settings.kiosk.view",
   compliance: "settings.institution.manage",
   operators: "operators.manage",
@@ -43,6 +55,12 @@ export const MANAGE_LINKS: readonly ManageLink[] = [
     label: "Live attendance",
     permission: ROUTE_PERMISSIONS.liveDashboard,
     icon: Activity,
+  },
+  {
+    to: PATHS.syncExceptions,
+    label: "Sync Exceptions",
+    permission: ROUTE_PERMISSIONS.syncExceptions,
+    icon: AlertTriangle,
   },
   {
     to: PATHS.settings,

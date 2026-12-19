@@ -22,6 +22,11 @@ export interface LiveFeed {
   /** Newest first. */
   spoofAlerts: SpoofAlert[];
   pendingSyncExceptions: number;
+  /**
+   * Goes up with each parked or resolved exception, and with each snapshot,
+   * since events may have been missed before one. Lists reload on a change.
+   */
+  syncExceptionsRevision: number;
   /** An event belongs to a later operational day, so the snapshot must reload. */
   dayRolledOver: boolean;
 }
@@ -35,6 +40,7 @@ export function feedFromSnapshot(snapshot: RealtimeSnapshot): LiveFeed {
     truncated: snapshot.attendance_records_truncated,
     spoofAlerts: snapshot.spoof_alerts,
     pendingSyncExceptions: snapshot.pending_sync_exceptions,
+    syncExceptionsRevision: 0,
     dayRolledOver: false,
   };
 }
@@ -100,7 +106,9 @@ export function applyEvent(feed: LiveFeed, event: RealtimeEnvelope): LiveFeed {
       return next;
     }
     case "sync_exception_parked":
+    case "sync_exception_resolved":
       next.pendingSyncExceptions = event.payload.pending_count;
+      next.syncExceptionsRevision = feed.syncExceptionsRevision + 1;
       return next;
     default:
       return next;
@@ -111,10 +119,13 @@ export type FeedAction =
   | { type: "snapshot"; snapshot: RealtimeSnapshot }
   | { type: "event"; event: RealtimeEnvelope };
 
-/** Reducer for `useRealtimeFeed`. A snapshot replaces everything. */
+/** Reducer for `useRealtimeFeed`. A snapshot replaces everything but the revision, which only goes up. */
 export function feedReducer(feed: LiveFeed | null, action: FeedAction): LiveFeed | null {
   if (action.type === "snapshot") {
-    return feedFromSnapshot(action.snapshot);
+    return {
+      ...feedFromSnapshot(action.snapshot),
+      syncExceptionsRevision: (feed?.syncExceptionsRevision ?? 0) + 1,
+    };
   }
   return feed ? applyEvent(feed, action.event) : feed;
 }

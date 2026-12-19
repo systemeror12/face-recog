@@ -8,6 +8,7 @@ import {
   snapshotFixture,
   spoofEvent,
   spoofFixture,
+  syncExceptionEvent,
 } from "./testing/fixtures.ts";
 
 const LATER = recordFixture({
@@ -72,6 +73,20 @@ describe("liveFeedState", () => {
     feed = applyEvent(feed, spoofEvent(12, late));
 
     expect(feed.spoofAlerts.map((alert) => alert.kiosk_name)).toEqual(["Main Gate", "Back Gate"]);
+  });
+
+  it("fr_008 fr_010 moves the pending count and the revision when an exception is parked or resolved", () => {
+    const feed = feedReducer(null, { type: "snapshot", snapshot: snapshotFixture({ pending_sync_exceptions: 1 }) });
+    const reduce = (current: typeof feed, event: ReturnType<typeof syncExceptionEvent>) =>
+      feedReducer(current, { type: "event", event });
+    const parked = reduce(feed, syncExceptionEvent(11, "sync_exception_parked", 2));
+    expect(parked?.pendingSyncExceptions).toBe(2);
+    const resolved = reduce(parked, syncExceptionEvent(12, "sync_exception_resolved", 1));
+    expect(resolved?.pendingSyncExceptions).toBe(1);
+
+    const resynced = feedReducer(resolved, { type: "snapshot", snapshot: snapshotFixture({ sequence: 1 }) });
+    const revisions = [feed, parked, resolved, resynced].map((state) => state?.syncExceptionsRevision);
+    expect(revisions).toEqual([1, 2, 3, 4]);
   });
 
   it("fr_008 replaces all state when a new snapshot arrives", () => {

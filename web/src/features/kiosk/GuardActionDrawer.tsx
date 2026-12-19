@@ -1,16 +1,17 @@
 import { X } from "lucide-react";
 import { type ReactNode, useId } from "react";
 
-import type { RailAction } from "./kioskApi.ts";
-import { RAIL_ACTION_LABELS } from "./kioskLabels.ts";
+import type { GuardAction } from "./kioskApi.ts";
+import { GUARD_ACTION_LABELS } from "./kioskLabels.ts";
 import { KIOSK_BUTTON } from "./kioskStyles.ts";
 
 export interface GuardActionDrawerProps {
-  action: RailAction;
+  action: GuardAction;
   onClose(): void;
   /**
-   * The action's own panel. Undo, `Manual Check-In` (`T29`), and Walk-in
-   * `Visitor` (`T32`) pass theirs here. Without one, a placeholder shows.
+   * The action's own panel. `Manual Check-In` (`T29`), Offline Sync
+   * Exceptions (`T31`), and Walk-in `Visitor` (`T32`) pass theirs here.
+   * Without one, a placeholder shows.
    */
   children?: ReactNode;
 }
@@ -21,7 +22,7 @@ export interface GuardActionDrawerProps {
  */
 export function GuardActionDrawer({ action, onClose, children }: GuardActionDrawerProps) {
   const headingId = useId();
-  const label = RAIL_ACTION_LABELS[action];
+  const label = GUARD_ACTION_LABELS[action];
   return (
     <div className="absolute inset-0 z-20 flex items-end justify-end bg-[#07080a]/40 sm:items-stretch">
       <aside

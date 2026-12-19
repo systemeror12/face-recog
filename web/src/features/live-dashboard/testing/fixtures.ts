@@ -97,3 +97,21 @@ export function attendanceEvent(
 export function spoofEvent(sequence: number, alert: SpoofAlert): RealtimeEnvelope {
   return { sequence, published_at: alert.occurred_at, type: "spoof_alert", payload: alert };
 }
+
+/** A parked or settled Offline Sync Exception, with the campus-wide count after it. */
+export function syncExceptionEvent(
+  sequence: number,
+  type: "sync_exception_parked" | "sync_exception_resolved",
+  pending_count: number,
+): RealtimeEnvelope {
+  const published_at = "2026-12-08T00:30:00Z";
+  const payload = {
+    exception_id: "60000000-0000-4000-8000-000000000001",
+    kiosk_id: MAIN_GATE_ID,
+    kiosk_name: "Main Gate",
+    pending_count,
+  };
+  return type === "sync_exception_parked"
+    ? { sequence, published_at, type, payload }
+    : { sequence, published_at, type, payload: { ...payload, status: "resolved", resolved_at: published_at } };
+}

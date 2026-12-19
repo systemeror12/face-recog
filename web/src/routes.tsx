@@ -11,7 +11,7 @@ import { LoginPage, RequireSession, RouteGuard } from "./features/auth/index.ts"
 import { HomePage } from "./features/home/HomePage.tsx";
 import { NotFoundPage } from "./features/home/NotFoundPage.tsx";
 import { KioskLauncherPage, KioskStationPage } from "./features/kiosk/index.ts";
-import { LiveDashboardPage } from "./features/live-dashboard/index.ts";
+import { LiveDashboardPage, SyncExceptionsPage } from "./features/live-dashboard/index.ts";
 import { PATHS, ROUTE_PERMISSIONS } from "./navigation.ts";
 
 /**
@@ -52,6 +52,14 @@ export const appRoutes: RouteObject[] = [
         element: (
           <RouteGuard permission={ROUTE_PERMISSIONS.liveDashboard} title="Live attendance">
             <LiveDashboardPage />
+          </RouteGuard>
+        ),
+      },
+      {
+        path: PATHS.syncExceptions.slice(1),
+        element: (
+          <RouteGuard permission={ROUTE_PERMISSIONS.syncExceptions} title="Offline Sync Exceptions">
+            <SyncExceptionsPage />
           </RouteGuard>
         ),
       },
