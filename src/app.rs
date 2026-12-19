@@ -19,7 +19,7 @@ use crate::db;
 use crate::error::AppError;
 use crate::realtime::{self, RealtimeBus};
 use crate::recognition::BiometricEngine;
-use crate::{kiosks, settings, visitors};
+use crate::{kiosks, settings, sync_exceptions, visitors};
 
 /// Upper bound on the database probe inside `/health`.
 pub const HEALTH_DB_TIMEOUT: Duration = Duration::from_secs(2);
@@ -92,6 +92,8 @@ impl AppState {
 ///   [`attendance::manual_checkin`]).
 /// * `/api/kiosks/current/visitors*` is the `Guard`'s walk-in `Visitor`
 ///   search, registration, and returning check-in (see [`visitors`]).
+/// * `POST /api/kiosks/current/offline-replay` records or parks the entries a
+///   `Kiosk` queued while offline (see [`sync_exceptions::replay`]).
 /// * `/api/realtime/*` holds the `Admin`-only live dashboard snapshot and
 ///   SSE stream (see [`realtime`]).
 /// * `/api/*` is reserved for JSON endpoints; unknown paths return JSON 404.
@@ -110,6 +112,7 @@ pub fn router(state: AppState, web_dist_dir: &Path) -> Router {
         .merge(attendance::manual_lookup::routes())
         .merge(attendance::manual_checkin::routes())
         .merge(visitors::routes())
+        .merge(sync_exceptions::routes())
         .merge(realtime::routes())
         .route("/api", any(api_not_found))
         .route("/api/{*rest}", any(api_not_found))
