@@ -21,6 +21,16 @@ export type ReauthIntent =
   | { kind: "mode"; change: ModeChange }
   | { kind: "rail"; action: RailAction };
 
+/**
+ * The open Guard drawer. `credential` is the secret that unlocked it on an
+ * `Unattended` `Kiosk`, because each Guard call must send it again. It lives
+ * only in this React state and goes away with the drawer (NFR-002).
+ */
+interface OpenDrawer {
+  action: RailAction;
+  credential: ReauthCredential | null;
+}
+
 export interface ReauthCopy {
   title: string;
   description: string;
@@ -61,7 +71,7 @@ export function useStationControls(kiosk: Kiosk | undefined) {
   const exitingRef = useRef(false);
   const [picking, setPicking] = useState(false);
   const [intent, setIntent] = useState<ReauthIntent | null>(null);
-  const [openAction, setOpenAction] = useState<RailAction | null>(null);
+  const [drawer, setDrawer] = useState<OpenDrawer | null>(null);
 
   const requestExit = useCallback(() => setIntent({ kind: "exit" }), []);
   const requestModeChange = useCallback(() => setPicking(true), []);
@@ -76,12 +86,17 @@ export function useStationControls(kiosk: Kiosk | undefined) {
       if (kiosk?.lock_mode === "unattended") {
         setIntent({ kind: "rail", action });
       } else {
-        setOpenAction(action);
+        setDrawer({ action, credential: null });
       }
     },
     [kiosk?.lock_mode],
   );
-  const closeAction = useCallback(() => setOpenAction(null), []);
+  /** Moves the open drawer to another Guard action without unlocking again. */
+  const switchAction = useCallback(
+    (action: RailAction) => setDrawer((open) => open && { ...open, action }),
+    [],
+  );
+  const closeAction = useCallback(() => setDrawer(null), []);
   const cancelReauth = useCallback(() => setIntent(null), []);
 
   const submitReauth = useCallback(
@@ -105,11 +120,13 @@ export function useStationControls(kiosk: Kiosk | undefined) {
         const switched = await switchKioskMode(credential, intent.change);
         queryClient.setQueryData(CURRENT_KIOSK_QUERY_KEY, switched.kiosk);
         setIntent(null);
+        // A drawer opened while Attended has no secret for an Unattended Kiosk.
+        setDrawer(null);
         return;
       }
       await unlockRail(credential, intent.action);
       setIntent(null);
-      setOpenAction(intent.action);
+      setDrawer({ action: intent.action, credential });
     },
     [endSession, intent, queryClient],
   );
@@ -118,12 +135,15 @@ export function useStationControls(kiosk: Kiosk | undefined) {
     exitingRef,
     picking,
     intent,
-    openAction,
+    openAction: drawer?.action ?? null,
+    /** Re-sent with each call of the open drawer. `null` on an `Attended` `Kiosk`. */
+    actionCredential: drawer?.credential ?? null,
     requestExit,
     requestModeChange,
     cancelModeChange,
     continueModeChange,
     requestAction,
+    switchAction,
     closeAction,
     cancelReauth,
     submitReauth,
