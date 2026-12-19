@@ -22,6 +22,10 @@
 //! names. Identifiers must match in full, ignoring case. Every word of a name
 //! query must appear in the `Person`'s full name.
 //!
+//! A `PASS_NO` is a reusable physical pass, so it finds whoever has it on an
+//! open visit. Only when nobody does, it finds the `Person` it was last
+//! assigned to.
+//!
 //! HTTP 200 returns a [`LookupResult`], tagged by `status`:
 //!
 //! - `found`: `matches` holds the active people ([`ManualMatch`]), at most
@@ -282,11 +286,18 @@ macro_rules! person_select {
 }
 
 const BY_IDENTIFIER_SQL: &str = person_select!(
-    "EXISTS (
+    "(EXISTS (
          SELECT 1 FROM person_identifiers AS i
          WHERE i.person_id = p.id
            AND ($3::text IS NULL OR i.identifier_type = $3)
-           AND lower(i.identifier_value) = lower($4))"
+           AND lower(i.identifier_value) = lower($4)
+           AND (i.identifier_type <> 'PASS_NO' OR NOT EXISTS (
+               SELECT 1 FROM attendance_records AS o
+               WHERE o.status = 'open' AND lower(o.pass_no) = lower($4))))
+      OR (COALESCE($3, 'PASS_NO') = 'PASS_NO' AND EXISTS (
+          SELECT 1 FROM attendance_records AS o
+          WHERE o.person_id = p.id AND o.status = 'open'
+            AND lower(o.pass_no) = lower($4))))"
 );
 
 const BY_NAME_SQL: &str = person_select!(
@@ -341,7 +352,7 @@ async fn by_name(conn: &mut PgConnection, text: &str) -> Result<Vec<PersonRow>, 
 
 /// Words of a name query, so `Santos, Ana` finds Ana Santos. Empty when the
 /// query is too short to search.
-fn name_words(text: &str) -> Vec<String> {
+pub(crate) fn name_words(text: &str) -> Vec<String> {
     let words: Vec<String> = text
         .split(|c: char| c.is_whitespace() || c == ',')
         .filter(|word| !word.is_empty())

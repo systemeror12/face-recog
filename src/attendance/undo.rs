@@ -79,6 +79,9 @@ pub const UNDO_RECORD_CHANGED_MESSAGE: &str =
 /// Message for reverting a check-out while a newer session is open.
 pub const UNDO_NEWER_OPEN_SESSION_MESSAGE: &str =
     "This Person has a newer open check-in, so the check-out cannot be reverted.";
+/// Message for reverting a check-out whose `PASS_NO` was already handed to
+/// another open visit.
+pub const UNDO_PASS_NO_IN_USE_MESSAGE: &str = "This Visitor pass is already in use on another open visit, so the check-out cannot be reverted.";
 /// Message for an `"Other..."` reason without a note.
 pub const UNDO_OTHER_NEEDS_NOTE_MESSAGE: &str = "Describe the reason when choosing Other.";
 /// Message for a note longer than [`settings::MAX_REASON_CHARS`].
@@ -574,6 +577,10 @@ pub enum UndoError {
     /// Reverting the check-out would leave two open sessions.
     #[error("person has a newer open session")]
     NewerOpenSession,
+    /// Reverting the check-out would collide with another open visit using the
+    /// same `PASS_NO`.
+    #[error("visitor pass is already in use on another open visit")]
+    PassNoInUse,
     #[error("undo audit error: {0}")]
     Audit(#[from] AuditError),
     #[error("undo database error: {0}")]
@@ -596,6 +603,7 @@ impl From<UndoError> for AppError {
             }
             UndoError::RecordChanged => AppError::Conflict(UNDO_RECORD_CHANGED_MESSAGE),
             UndoError::NewerOpenSession => AppError::Conflict(UNDO_NEWER_OPEN_SESSION_MESSAGE),
+            UndoError::PassNoInUse => AppError::Conflict(UNDO_PASS_NO_IN_USE_MESSAGE),
             UndoError::Audit(err) => AppError::Internal(err.into()),
             UndoError::Database(err) => AppError::Database(err),
             UndoError::Random(err) => AppError::Internal(anyhow::anyhow!("{err}")),
@@ -821,7 +829,16 @@ async fn revert_check_out(
     )
     .bind(record.id)
     .execute(&mut **tx)
-    .await?;
+    .await
+    .map_err(|err| match &err {
+        sqlx::Error::Database(db_err)
+            if db_err.code().as_deref() == Some("23505")
+                && db_err.constraint() == Some("attendance_records_open_pass_no_key") =>
+        {
+            UndoError::PassNoInUse
+        }
+        _ => UndoError::Database(err),
+    })?;
     expect_one_row(updated.rows_affected())?;
     Ok((
         record.check_out_state(),

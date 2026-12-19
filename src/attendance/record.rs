@@ -72,7 +72,7 @@ pub async fn record_scan_in(
 /// through it.
 pub async fn record_entry_in(
     tx: &mut Transaction<'_, Postgres>,
-    entry: &AttendanceEntry,
+    entry: &AttendanceEntry<'_>,
 ) -> Result<ScanOutcome, AttendanceError> {
     lock_person(tx, entry.person_id).await?;
     // Read only after the lock, in a new statement, so this sees every entry
@@ -203,14 +203,14 @@ async fn mark_missed_checkout(
 
 async fn open_session(
     tx: &mut Transaction<'_, Postgres>,
-    entry: &AttendanceEntry,
+    entry: &AttendanceEntry<'_>,
     attendance_date: NaiveDate,
 ) -> Result<SessionSummary, sqlx::Error> {
     let record_id = sqlx::query_scalar(
         "INSERT INTO attendance_records
              (person_id, attendance_date, time_in, status, check_in_method, check_in_kiosk_id,
-              check_in_operator_id, offline_queued)
-         VALUES ($1, $2, $3, 'open', $4, $5, $6, $7)
+              check_in_operator_id, offline_queued, visit_purpose, visit_host, pass_no)
+         VALUES ($1, $2, $3, 'open', $4, $5, $6, $7, $8, $9, $10)
          RETURNING id",
     )
     .bind(entry.person_id)
@@ -220,6 +220,9 @@ async fn open_session(
     .bind(entry.kiosk_id)
     .bind(entry.method.operator_id())
     .bind(entry.offline_queued)
+    .bind(entry.visit.map(|visit| visit.purpose))
+    .bind(entry.visit.map(|visit| visit.host))
+    .bind(entry.visit.map(|visit| visit.pass_no))
     .fetch_one(&mut **tx)
     .await?;
     Ok(SessionSummary {
@@ -234,7 +237,7 @@ async fn open_session(
 async fn close_session(
     tx: &mut Transaction<'_, Postgres>,
     open: OpenSession,
-    entry: &AttendanceEntry,
+    entry: &AttendanceEntry<'_>,
 ) -> Result<SessionSummary, sqlx::Error> {
     let updated = sqlx::query(
         "UPDATE attendance_records
