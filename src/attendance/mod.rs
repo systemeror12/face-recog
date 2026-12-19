@@ -22,10 +22,17 @@
 //! Guard Undo (FR-006, default 30s window) lives in [`undo`], with its HTTP
 //! endpoint in [`undo_http`]. A `Kiosk` handler opens an Undo window for
 //! each recorded scan with [`undo::issue_for_outcome`] after the commit.
-//! `Manual Check-In` and the day-boundary sweep build on these types but
-//! live elsewhere. Every writer takes [`lock_person`] before touching a
-//! `Person`'s records, so it serializes with scans.
+//!
+//! `Manual Check-In` (FR-009) looks a `Person` up with [`manual_lookup`] and
+//! records them with [`manual_checkin`]. It shares the same rules through
+//! [`record_entry_in`], which takes any [`AttendanceEntry`]: a face scan or a
+//! manual entry, live or replayed from an offline queue.
+//!
+//! Every writer takes [`lock_person`] before touching a `Person`'s records,
+//! so it serializes with scans.
 
+pub mod manual_checkin;
+pub mod manual_lookup;
 pub mod modes;
 pub mod operational_day;
 pub mod record;
@@ -42,7 +49,7 @@ use crate::realtime::AttendanceChange;
 
 pub use modes::{ModeAction, OpenSession};
 pub use operational_day::OperationalDay;
-pub use record::{lock_person, publish_outcome, record_scan, record_scan_in};
+pub use record::{lock_person, publish_outcome, record_entry_in, record_scan, record_scan_in};
 pub use undo::{
     UndoAction, UndoError, UndoGrant, UndoReason, UndoReasonCode, UndoToken, UndoTokenStore, Undone,
 };
@@ -52,6 +59,11 @@ pub const COOLDOWN_MESSAGE: &str = "Already recorded just now";
 /// `Kiosk` prompt for a dedicated `Check-Out` scan with no open session. The
 /// text matches the FR-007 acceptance criteria exactly.
 pub const NO_ACTIVE_CHECK_IN_MESSAGE: &str = "No active check-in found \u{2014} see Guard";
+/// Message for an archived or inactive `Person` (FR-009).
+pub const NOT_ENROLLED_MESSAGE: &str = "Not currently enrolled";
+/// Message for an entry earlier than the `Person`'s latest recorded one.
+pub const OUT_OF_ORDER_MESSAGE: &str =
+    "A later check-in or check-out is already recorded for this Person.";
 /// Guard notice when a check-in marked an earlier open session
 /// `missed_checkout`.
 pub const MISSED_CHECKOUT_NOTICE: &str =
@@ -69,6 +81,70 @@ pub struct ScanRequest {
     /// When the scan was verified. Live scans pass `Utc::now()`. It becomes
     /// the `time_in` or `time_out` and picks the operational day.
     pub scanned_at: DateTime<Utc>,
+}
+
+/// How an entry was captured (`check_in_method` and `check_out_method`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryMethod {
+    /// A verified face scan. No `Operator` is recorded.
+    Face,
+    /// A `Guard` entry, recorded with the acting `Operator`.
+    Manual { operator_id: Uuid },
+}
+
+impl EntryMethod {
+    /// Value stored in `check_in_method` or `check_out_method`.
+    pub const fn as_db_str(self) -> &'static str {
+        match self {
+            Self::Face => "face",
+            Self::Manual { .. } => "manual",
+        }
+    }
+
+    /// Value stored in `check_in_operator_id` or `check_out_operator_id`.
+    pub const fn operator_id(self) -> Option<Uuid> {
+        match self {
+            Self::Face => None,
+            Self::Manual { operator_id } => Some(operator_id),
+        }
+    }
+}
+
+/// One entry to record with [`record_entry_in`], whatever captured it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AttendanceEntry {
+    pub person_id: Uuid,
+    /// The `Kiosk` that captured the entry.
+    pub kiosk_id: Uuid,
+    /// The `Kiosk` mode to apply. An offline replay passes the mode captured
+    /// with the entry.
+    pub mode: KioskMode,
+    /// When the entry was captured. It becomes the `time_in` or `time_out`
+    /// and picks the operational day. An offline replay passes the captured
+    /// `Kiosk` time.
+    pub recorded_at: DateTime<Utc>,
+    pub method: EntryMethod,
+    /// Flags the `Attendance Record` as replayed from a `Kiosk` offline queue
+    /// (FR-010). A later live entry never clears the flag.
+    pub offline_queued: bool,
+    /// Records inside the per-person cooldown instead of returning
+    /// [`ScanOutcome::Cooldown`]. An entry earlier than the latest recorded
+    /// one still fails, with [`AttendanceError::OutOfOrder`].
+    pub allow_duplicate: bool,
+}
+
+impl From<&ScanRequest> for AttendanceEntry {
+    fn from(scan: &ScanRequest) -> Self {
+        Self {
+            person_id: scan.person_id,
+            kiosk_id: scan.kiosk_id,
+            mode: scan.mode,
+            recorded_at: scan.scanned_at,
+            method: EntryMethod::Face,
+            offline_queued: false,
+            allow_duplicate: false,
+        }
+    }
 }
 
 /// One `Attendance Record` session as the scan left it.
@@ -105,7 +181,7 @@ impl GuardNotice {
     }
 }
 
-/// Result of [`record_scan`]. Rejections are normal `Kiosk` prompts, not
+/// Result of [`record_scan`] or [`record_entry_in`]. Rejections are normal `Kiosk` prompts, not
 /// errors, and wrote nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
@@ -182,6 +258,11 @@ pub enum AttendanceError {
     /// The `Person` was archived or deactivated after recognition matched.
     #[error("person is not active")]
     PersonNotActive,
+    /// The entry was allowed inside the cooldown but is earlier than the
+    /// `Person`'s latest recorded check-in or check-out, so it would end a
+    /// session before it began or overlap another. Nothing was written.
+    #[error("a later check-in or check-out is already recorded")]
+    OutOfOrder { last_recorded_at: DateTime<Utc> },
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
 }
@@ -190,7 +271,8 @@ impl From<AttendanceError> for AppError {
     fn from(err: AttendanceError) -> Self {
         match err {
             AttendanceError::PersonNotFound => AppError::NotFound,
-            AttendanceError::PersonNotActive => AppError::Conflict("Not currently enrolled"),
+            AttendanceError::PersonNotActive => AppError::Conflict(NOT_ENROLLED_MESSAGE),
+            AttendanceError::OutOfOrder { .. } => AppError::Conflict(OUT_OF_ORDER_MESSAGE),
             AttendanceError::Database(err) => AppError::Database(err),
         }
     }

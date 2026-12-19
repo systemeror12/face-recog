@@ -86,6 +86,10 @@ impl AppState {
 ///   (see [`kiosks::scan_ws`]).
 /// * `POST /api/kiosks/current/undo` is the audited Guard Undo (see
 ///   [`attendance::undo_http`]).
+/// * `POST /api/kiosks/current/manual-check-in/lookup` and
+///   `POST /api/kiosks/current/manual-check-in` are the `Guard`'s
+///   `Manual Check-In` (see [`attendance::manual_lookup`] and
+///   [`attendance::manual_checkin`]).
 /// * `/api/realtime/*` holds the `Admin`-only live dashboard snapshot and
 ///   SSE stream (see [`realtime`]).
 /// * `/api/*` is reserved for JSON endpoints; unknown paths return JSON 404.
@@ -101,6 +105,8 @@ pub fn router(state: AppState, web_dist_dir: &Path) -> Router {
         .merge(settings::routes::routes())
         .merge(kiosks::routes::routes())
         .merge(attendance::undo_http::routes())
+        .merge(attendance::manual_lookup::routes())
+        .merge(attendance::manual_checkin::routes())
         .merge(realtime::routes())
         .route("/api", any(api_not_found))
         .route("/api/{*rest}", any(api_not_found))
