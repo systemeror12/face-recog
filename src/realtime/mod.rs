@@ -26,7 +26,7 @@ use axum::{Json, Router};
 pub use bus::{Envelope, RealtimeBus, RealtimeEvent, StreamSettings};
 pub use events::{
     AttendanceChange, AttendanceRecordView, AttendanceUpdated, Headcount, OperationalDay,
-    SpoofAlert, SyncExceptionParked,
+    SpoofAlert, SyncExceptionParked, SyncExceptionResolved,
 };
 pub use snapshot::RealtimeSnapshot;
 

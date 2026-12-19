@@ -94,6 +94,9 @@ impl AppState {
 ///   search, registration, and returning check-in (see [`visitors`]).
 /// * `POST /api/kiosks/current/offline-replay` records or parks the entries a
 ///   `Kiosk` queued while offline (see [`sync_exceptions::replay`]).
+/// * `/api/sync-exceptions*` lists and resolves the parked entries, for a
+///   `Guard`'s own `Kiosk` or an `Admin`'s whole campus (see
+///   [`sync_exceptions`]).
 /// * `/api/realtime/*` holds the `Admin`-only live dashboard snapshot and
 ///   SSE stream (see [`realtime`]).
 /// * `/api/*` is reserved for JSON endpoints; unknown paths return JSON 404.
