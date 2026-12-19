@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from "react";
 
 import type { Kiosk } from "../../lib/kiosks.ts";
 import { useAuth } from "../auth/index.ts";
+import { mayBeUnreachable, type OfflineSync } from "../offline/index.ts";
 import { leaveFullscreen } from "./fullscreen.ts";
 import {
   CURRENT_KIOSK_QUERY_KEY,
@@ -29,7 +30,12 @@ export type ReauthIntent =
 interface OpenDrawer {
   action: RailAction;
   credential: ReauthCredential | null;
+  /** An offline entry was saved. Its receipt stays up if the connection returns. */
+  queued?: boolean;
 }
+
+/** Guard actions that work without the server (FR-010). `T32` adds `visitor_register`. */
+const OFFLINE_ACTIONS: readonly RailAction[] = ["manual_check_in"];
 
 export interface ReauthCopy {
   title: string;
@@ -63,8 +69,16 @@ export function reauthCopy(intent: ReauthIntent): ReauthCopy {
 /**
  * Station controls behind re-authentication (NFR-002): exit always, mode
  * changes always, and Guard rail actions only on an `Unattended` `Kiosk`.
+ *
+ * Offline, nothing can check a password or PIN, and the browser must not keep
+ * one to compare with. So {@link OFFLINE_ACTIONS} open without one, also on an
+ * `Unattended` `Kiosk` (FR-010). They only save entries, which the server
+ * checks at the replay. Once the connection is back, such a drawer closes.
  */
-export function useStationControls(kiosk: Kiosk | undefined) {
+export function useStationControls(
+  kiosk: Kiosk | undefined,
+  { offline, checkConnection }: Pick<OfflineSync, "offline" | "checkConnection">,
+) {
   const queryClient = useQueryClient();
   const { endSession } = useAuth();
   /** Set while a confirmed exit leaves fullscreen, so that is not "lost". */
@@ -72,6 +86,12 @@ export function useStationControls(kiosk: Kiosk | undefined) {
   const [picking, setPicking] = useState(false);
   const [intent, setIntent] = useState<ReauthIntent | null>(null);
   const [drawer, setDrawer] = useState<OpenDrawer | null>(null);
+
+  const unattended = kiosk?.lock_mode === "unattended";
+  if (drawer && unattended && !offline && !drawer.credential && !drawer.queued) {
+    // It opened offline without a secret, which every online call needs.
+    setDrawer(null);
+  }
 
   const requestExit = useCallback(() => setIntent({ kind: "exit" }), []);
   const requestModeChange = useCallback(() => setPicking(true), []);
@@ -83,19 +103,20 @@ export function useStationControls(kiosk: Kiosk | undefined) {
 
   const requestAction = useCallback(
     (action: RailAction) => {
-      if (kiosk?.lock_mode === "unattended") {
+      if (unattended && !(offline && OFFLINE_ACTIONS.includes(action))) {
         setIntent({ kind: "rail", action });
       } else {
         setDrawer({ action, credential: null });
       }
     },
-    [kiosk?.lock_mode],
+    [offline, unattended],
   );
   /** Moves the open drawer to another Guard action without unlocking again. */
   const switchAction = useCallback(
     (action: RailAction) => setDrawer((open) => open && { ...open, action }),
     [],
   );
+  const markQueued = useCallback(() => setDrawer((open) => open && { ...open, queued: true }), []);
   const closeAction = useCallback(() => setDrawer(null), []);
   const cancelReauth = useCallback(() => setIntent(null), []);
 
@@ -124,11 +145,22 @@ export function useStationControls(kiosk: Kiosk | undefined) {
         setDrawer(null);
         return;
       }
-      await unlockRail(credential, intent.action);
+      try {
+        await unlockRail(credential, intent.action);
+      } catch (error) {
+        const usable = OFFLINE_ACTIONS.includes(intent.action) && mayBeUnreachable(error);
+        if (!usable || (await checkConnection())) {
+          throw error;
+        }
+        // The server went away while the modal was open: go on offline.
+        setIntent(null);
+        setDrawer({ action: intent.action, credential: null });
+        return;
+      }
       setIntent(null);
       setDrawer({ action: intent.action, credential });
     },
-    [endSession, intent, queryClient],
+    [checkConnection, endSession, intent, queryClient],
   );
 
   return {
@@ -138,6 +170,9 @@ export function useStationControls(kiosk: Kiosk | undefined) {
     openAction: drawer?.action ?? null,
     /** Re-sent with each call of the open drawer. `null` on an `Attended` `Kiosk`. */
     actionCredential: drawer?.credential ?? null,
+    /** The open drawer works offline: there is no connection, or its offline receipt shows. */
+    drawerOffline: offline || (drawer?.queued ?? false),
+    markQueued,
     requestExit,
     requestModeChange,
     cancelModeChange,

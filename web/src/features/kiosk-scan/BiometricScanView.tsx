@@ -5,7 +5,7 @@ import { KIOSK_GLASS } from "../kiosk/kioskStyles.ts";
 import { AlignmentOverlay } from "./AlignmentOverlay.tsx";
 import { ConfirmationCard } from "./ConfirmationCard.tsx";
 import { confirmationOf, type ResultMessage, type ScanConfirmation } from "./scanProtocol.ts";
-import { type ScanStreamState, useScanStream } from "./useScanStream.ts";
+import { type ScanConnection, type ScanStreamState, useScanStream } from "./useScanStream.ts";
 
 /** How long a confirmation card stays before scanning shows again. */
 export const CONFIRMATION_HOLD_MS = 4_000;
@@ -25,6 +25,8 @@ export interface BiometricScanViewProps {
   paused: boolean;
   /** A recorded scan, for the Undo rail. */
   onRecorded(confirmation: ScanConfirmation, receivedAt: number): void;
+  /** Each change of the scan socket, for offline `Kiosk` mode (FR-010). Must keep its identity. */
+  onConnectionChange?(connection: ScanConnection): void;
   /** The recent-scan Undo rail beside the guide. */
   rail?: ReactNode;
 }
@@ -69,7 +71,14 @@ function headline(stream: ScanStreamState, hasVideo: boolean, paused: boolean): 
  * guide with its stability lock progress and the server's prompts, then
  * the privacy-first confirmation card or a non-accusing result prompt.
  */
-export function BiometricScanView({ video, cameraLabel, paused, onRecorded, rail }: BiometricScanViewProps) {
+export function BiometricScanView({
+  video,
+  cameraLabel,
+  paused,
+  onRecorded,
+  onConnectionChange,
+  rail,
+}: BiometricScanViewProps) {
   const { refresh } = useAuth();
   const [shown, setShown] = useState<Shown | null>(null);
 
@@ -99,6 +108,10 @@ export function BiometricScanView({ video, cameraLabel, paused, onRecorded, rail
     onResult: handleResult,
     onSessionEnded: handleSessionEnded,
   });
+
+  useEffect(() => {
+    onConnectionChange?.(stream.connection);
+  }, [onConnectionChange, stream.connection]);
 
   useEffect(() => {
     if (!shown) {
