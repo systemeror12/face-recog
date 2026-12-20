@@ -1,6 +1,6 @@
 import { ApiError, isApiError } from "../../lib/api.ts";
 import type { KioskMode } from "../../lib/kiosks.ts";
-import { containsLrn } from "../manual-checkin/lrn.ts";
+import { holdsLrn } from "../manual-checkin/lrn.ts";
 import type { ManualCheckInSource } from "../manual-checkin/index.ts";
 import type { NewQueuedEntry, OfflineIdentifierType } from "./offlineQueue.ts";
 
@@ -19,14 +19,6 @@ export interface OfflineIdentifier {
 
 function refuse(message: string): ApiError {
   return new ApiError({ status: 0, code: "validation", message });
-}
-
-/**
- * Whether `text` carries an `LRN`: 12 or more digits in a row, or the word
- * `LRN` followed by a number. The server refuses the second one in any field.
- */
-function holdsLrn(text: string): boolean {
-  return containsLrn(text) || /(?<![\p{L}\p{N}])lrn[^\p{L}\p{N}]*\p{N}/iu.test(text);
 }
 
 /**
@@ -69,6 +61,22 @@ export function parseOfflineIdentifier(
   return { type, value };
 }
 
+/** Saves `entry`, or throws an `ApiError` that tells the `Guard` it was not saved. */
+export async function saveEntry(
+  enqueue: (entry: NewQueuedEntry) => Promise<unknown>,
+  entry: NewQueuedEntry,
+): Promise<void> {
+  try {
+    await enqueue(entry);
+  } catch {
+    throw new ApiError({
+      status: 0,
+      code: "conflict",
+      message: "This browser couldn't save the entry. Write it down and record it later.",
+    });
+  }
+}
+
 export interface OfflineManualSourceOptions {
   kioskId: string;
   /** The `Kiosk` mode, captured with each entry. */
@@ -105,23 +113,15 @@ export function createOfflineManualSource({
       if (note && holdsLrn(note)) {
         throw refuse("Leave the LRN out of the reason.");
       }
-      try {
-        await enqueue({
-          kind: "manual_check_in",
-          kiosk_id: kioskId,
-          mode,
-          identifier_type: type,
-          identifier_value: value,
-          reason,
-          ...(note ? { note } : {}),
-        });
-      } catch {
-        throw new ApiError({
-          status: 0,
-          code: "conflict",
-          message: "This browser couldn't save the entry. Write it down and record it later.",
-        });
-      }
+      await saveEntry(enqueue, {
+        kind: "manual_check_in",
+        kiosk_id: kioskId,
+        mode,
+        identifier_type: type,
+        identifier_value: value,
+        reason,
+        ...(note ? { note } : {}),
+      });
       return { kind: "queued", identifier: subject.identifier };
     },
   };
@@ -133,27 +133,31 @@ export function mayBeUnreachable(error: unknown): boolean {
 }
 
 /**
- * The online source, which also checks the connection when a call fails.
- * The open drawer pauses the scan socket, so nothing else would notice that
- * the server went away.
+ * Awaits `call` and checks the connection when it fails. An open drawer pauses
+ * the scan socket, so nothing else would notice that the server went away.
  */
+export async function watchCall<T>(
+  call: Promise<T>,
+  checkConnection: () => Promise<boolean>,
+): Promise<T> {
+  try {
+    return await call;
+  } catch (error) {
+    if (mayBeUnreachable(error)) {
+      void checkConnection();
+    }
+    throw error;
+  }
+}
+
+/** The online source, which also checks the connection when a call fails. */
 export function withConnectionCheck(
   source: ManualCheckInSource,
   checkConnection: () => Promise<boolean>,
 ): ManualCheckInSource {
-  const watch = async <T>(call: Promise<T>): Promise<T> => {
-    try {
-      return await call;
-    } catch (error) {
-      if (mayBeUnreachable(error)) {
-        void checkConnection();
-      }
-      throw error;
-    }
-  };
   return {
     searchHint: source.searchHint,
-    search: (query, credential) => watch(source.search(query, credential)),
-    submit: (entry, credential) => watch(source.submit(entry, credential)),
+    search: (query, credential) => watchCall(source.search(query, credential), checkConnection),
+    submit: (entry, credential) => watchCall(source.submit(entry, credential), checkConnection),
   };
 }

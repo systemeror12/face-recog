@@ -35,8 +35,8 @@ interface OpenDrawer {
   queued?: boolean;
 }
 
-/** Guard actions that work without the server (FR-010). `T32` adds `visitor_register`. */
-const OFFLINE_ACTIONS: readonly GuardAction[] = ["manual_check_in"];
+/** Guard actions that work without the server (FR-010). */
+const OFFLINE_ACTIONS: readonly GuardAction[] = ["manual_check_in", "visitor_register"];
 
 export interface ReauthCopy {
   title: string;

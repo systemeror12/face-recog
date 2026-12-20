@@ -30,7 +30,7 @@ function progressText(phase: ReplayPhase, pendingCount: number): string | null {
     case "retrying":
       return `${entries(pendingCount)} not sent yet. Trying again…`;
     case "forbidden":
-      return `This Operator can't send ${entries(pendingCount)}. Ask an Admin to allow Manual Check-In.`;
+      return `This Operator can't send ${entries(pendingCount)}. Ask an Admin to allow Manual Check-In and Visitor registration.`;
     case "idle":
       return null;
   }
@@ -40,7 +40,7 @@ function progressText(phase: ReplayPhase, pendingCount: number): string | null {
  * The offline state of the `Kiosk` and the result of the last sync (FR-010).
  * It sits above the scanning stage, or beside it opposite the Undo rail on a
  * wide screen. It covers nothing and never pushes the Guard dock off a wide
- * screen, so the dock and the `Manual Check-In` drawer stay usable.
+ * screen, so the dock and the open drawer stay usable.
  */
 export function OfflineBanner({
   offline,
@@ -74,7 +74,10 @@ export function OfflineBanner({
             <p role="alert" className="text-lg leading-snug font-semibold">
               {OFFLINE_TITLE}
             </p>
-            <p>Face scanning has stopped. Manual Check-In still works and is saved on this Kiosk.</p>
+            <p>
+              Face scanning has stopped. Manual Check-In and Walk-in Visitor still work and are saved
+              on this Kiosk.
+            </p>
             <p role="status" className="font-semibold tabular-nums">
               {pendingCount > 0 && `${entries(pendingCount)} waiting to be sent`}
             </p>
@@ -129,7 +132,7 @@ function SyncSummary({
         )}
         {rejected.length > 0 && (
           <>
-            <p>{entries(rejected.length)} refused and not kept. Record again with Manual Check-In:</p>
+            <p>{entries(rejected.length)} refused and not kept. Record again:</p>
             <ul className="grid max-h-32 list-disc gap-1 overflow-y-auto pl-4 break-words">
               {rejected.map((entry) => (
                 <li key={entry.clientEntryId}>{rejectedText(entry)}</li>

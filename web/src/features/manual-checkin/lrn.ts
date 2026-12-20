@@ -9,6 +9,15 @@ export function containsLrn(text: string): boolean {
 }
 
 /**
+ * Whether free text carries an `LRN`: 12 or more digits in a row, or the word
+ * `LRN` followed by a number. The server refuses the second one in any field
+ * of an offline entry.
+ */
+export function holdsLrn(text: string): boolean {
+  return containsLrn(text) || /(?<![\p{L}\p{N}])lrn[^\p{L}\p{N}]*\p{N}/iu.test(text);
+}
+
+/**
  * Whether the search text must be hidden on the public `Kiosk` screen
  * (NFR-003, FR-3 D1): it is marked as an `LRN`, holds one, or is a plain
  * number long enough to be an unfinished one. Short numeric IDs and dashed

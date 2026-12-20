@@ -163,7 +163,7 @@ export function useOfflineSync({
   const dismissSummary = useCallback(() => setSummary(null), []);
 
   return {
-    /** No connection to the server. `Manual Check-In` entries are saved on the `Kiosk`. */
+    /** No connection to the server. Guard entries are saved on the `Kiosk`. */
     offline,
     /** The browser has no network at all, so scanning must stop. */
     browserOffline,

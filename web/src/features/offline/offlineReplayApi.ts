@@ -34,7 +34,10 @@ export interface ReplayResponse {
 export interface UnrecordedEntry {
   clientEntryId: string;
   queuedAt: string;
-  /** The typed ID, or `null` when it may be an `LRN` and must not be shown (NFR-003). */
+  /**
+   * The typed ID, or the pass of a walk-in `Visitor`, whose name stays off the
+   * screen. `null` when it may be an `LRN` and must not be shown (NFR-003).
+   */
   identifier: string | null;
   failureCode: string | null;
   message: string | null;
@@ -93,7 +96,9 @@ export function settleBatch(
       identifier:
         result.failure_code === "lrn_not_allowed"
           ? null
-          : `${entry.identifier_type}:${entry.identifier_value}`,
+          : entry.kind === "walk_in_visitor"
+            ? `Walk-in Visitor with pass ${entry.pass_no}`
+            : `${entry.identifier_type}:${entry.identifier_value}`,
       failureCode: result.failure_code,
       message: result.message,
       exceptionId: result.exception_id,

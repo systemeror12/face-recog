@@ -1,11 +1,13 @@
 import type { KioskMode } from "../../lib/kiosks.ts";
 import type { IdentifierType, ManualReasonCode } from "../manual-checkin/manualCheckInApi.ts";
+import type { NewVisitorDetails, VisitDetails } from "../visitors/index.ts";
 
 /**
  * The offline `Kiosk` queue in browser `IndexedDB` (FR-010, NFR-004). It
  * holds only entries that wait for a sync, and each one is deleted as soon as
- * the server settles it. Never add the roster, names of known people, photos,
- * `LRN`s, or embeddings here.
+ * the server settles it. The only personal data is what a walk-in `Visitor`
+ * just told the `Guard`. Never add the roster, names of known people, `Person`
+ * IDs, photos, `LRN`s, consent details, or embeddings here.
  */
 
 const DB_NAME = "facerecog-offline";
@@ -34,11 +36,16 @@ export interface QueuedManualCheckIn extends QueuedBase {
 }
 
 /**
- * One waiting entry, tagged by `kind` as the replay endpoint reads it.
- * Walk-in `Visitor` queueing (`T32`) adds its `walk_in_visitor` member here.
- * The store keeps any member as it is.
+ * A walk-in `Visitor` without biometrics (`QueuedVisitor` in
+ * `src/sync_exceptions/mod.rs`, FR-012). The replay checks in an active
+ * `Visitor` with the same name and contact number instead of creating another.
  */
-export type QueuedEntry = QueuedManualCheckIn;
+export interface QueuedWalkInVisitor extends QueuedBase, NewVisitorDetails, VisitDetails {
+  kind: "walk_in_visitor";
+}
+
+/** One waiting entry, tagged by `kind` as the replay endpoint reads it. */
+export type QueuedEntry = QueuedManualCheckIn | QueuedWalkInVisitor;
 
 type WithoutStamp<Entry> = Entry extends QueuedBase
   ? Omit<Entry, "client_entry_id" | "queued_at">
