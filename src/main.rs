@@ -9,7 +9,7 @@ use facerecog::config::{self, EnvSource};
 use facerecog::recognition::{
     BiometricEngine, DownloadOutcome, MODEL_MANIFEST, ModelDownloader, ModelSpec,
 };
-use facerecog::{AppState, Config, db, router};
+use facerecog::{AppState, Config, db, router, scheduler};
 use tracing_subscriber::EnvFilter;
 
 const DEFAULT_LOG_FILTER: &str = "facerecog=info,tower_http=info";
@@ -255,20 +255,25 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         Err(err) => tracing::error!(%err, "face model loading task failed"),
     }
     let realtime = state.realtime.clone();
+    let scheduler = scheduler::for_server(&state);
     let app = router(state, &config.web_dist_dir);
     let listener = tokio::net::TcpListener::bind(config.bind_addr)
         .await
         .with_context(|| format!("binding {}", config.bind_addr))?;
     tracing::info!(addr = %config.bind_addr, "listening");
 
-    axum::serve(listener, app)
+    // Runs the catch-up pass now, then once per operational day (FR-013).
+    let scheduler = scheduler.spawn();
+    let served = axum::serve(listener, app)
         .with_graceful_shutdown(async move {
             shutdown_signal().await;
             realtime.shutdown();
         })
-        .await
-        .context("serving HTTP")?;
+        .await;
 
+    // Let a job in progress commit before its connections close.
+    scheduler.shutdown().await;
+    served.context("serving HTTP")?;
     pool.close().await;
     tracing::info!("shut down cleanly");
     Ok(())
