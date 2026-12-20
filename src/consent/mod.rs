@@ -35,6 +35,13 @@ pub const ADULT_AGE: u32 = 18;
 pub(crate) const SCHOOL_TODAY_SQL: &str = "(now() AT TIME ZONE COALESCE(
         (SELECT school_timezone FROM institution_profile WHERE id = 1), 'UTC'))::date";
 
+/// Today's date in the school time zone, the date ages are counted against.
+pub async fn school_today(conn: &mut PgConnection) -> Result<NaiveDate, sqlx::Error> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {SCHOOL_TODAY_SQL}")))
+        .fetch_one(conn)
+        .await
+}
+
 /// An active (not withdrawn) `biometric_processing` `Consent Record`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActiveConsent {

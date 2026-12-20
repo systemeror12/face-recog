@@ -91,7 +91,8 @@ impl AppState {
 ///   `Manual Check-In` (see [`attendance::manual_lookup`] and
 ///   [`attendance::manual_checkin`]).
 /// * `/api/kiosks/current/visitors*` is the `Guard`'s walk-in `Visitor`
-///   search, registration, and returning check-in (see [`visitors`]).
+///   search, registration, and returning check-in, with opt-in biometrics
+///   (see [`visitors`]).
 /// * `POST /api/kiosks/current/offline-replay` records or parks the entries a
 ///   `Kiosk` queued while offline (see [`sync_exceptions::replay`]).
 /// * `/api/sync-exceptions*` lists and resolves the parked entries, for a

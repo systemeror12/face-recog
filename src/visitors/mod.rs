@@ -1,5 +1,6 @@
-//! Walk-in `Visitor` search, registration, and check-in without biometrics
-//! (FR-006, FR-012, NFR-002, NFR-005, FR-4 D1, D2, D4).
+//! Walk-in `Visitor` search, registration, and check-in, with opt-in
+//! biometrics (FR-006, FR-011, FR-012, NFR-002, NFR-003, NFR-005, FR-4 D1 to
+//! D4).
 //!
 //! Three `Guard` rail endpoints, all `POST` from the `Kiosk` browser's own
 //! session, so no name or contact number lands in a URL:
@@ -11,12 +12,18 @@
 //! - [`checkin_existing`] (`/api/kiosks/current/visitors/check-in`) checks a
 //!   returning `Visitor` in with fresh visit details.
 //!
+//! Both writes take an optional `biometrics` object that also records consent
+//! and stores face embeddings in the same transaction. See
+//! [`enroll_biometrics`] for it and its refusals. Without it, no
+//! `Consent Record` or embedding is written.
+//!
 //! Each needs `kiosk.visitor_register`, and a password or PIN in the body on
 //! an `Unattended` `Kiosk` ([`GuardAuthority`]). Both writes always check in,
 //! whatever the `Kiosk` mode, and answer HTTP 200 with [`VisitorCheckedIn`]:
 //! the confirmation card a face scan shows, including the `undo` grant, plus
 //! `person_id`, `record_id`, `person_created`, `pass_no`, `audit_log_id`,
-//! `duplicate_confirmed`, and `recorded_by`.
+//! `duplicate_confirmed`, `recorded_by`, and `biometrics` (what was enrolled,
+//! or `null`).
 //!
 //! Refusals write nothing. Besides the usual `validation`, `forbidden`, and
 //! re-authentication errors, HTTP 409 has these `error` codes:
@@ -49,6 +56,7 @@
 //! `Person`, the pass.
 
 pub mod checkin_existing;
+pub mod enroll_biometrics;
 pub mod register_walkin;
 pub mod search;
 
@@ -63,6 +71,7 @@ use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+use self::enroll_biometrics::EnrolledBiometrics;
 use crate::app::AppState;
 use crate::attendance::manual_checkin::{DUPLICATE_ERROR, GuardAuthority, RecordedBy};
 use crate::attendance::manual_lookup::{IdentifierType, LookupQuery, RecentDuplicate};
@@ -227,6 +236,23 @@ macro_rules! contact_key_sql {
     };
 }
 use contact_key_sql;
+
+/// SQL for whether `people AS p` has a face embedding a scan can match now.
+/// `$scope` is the placeholder bound to the biometric consent scope.
+macro_rules! active_embeddings_sql {
+    ($scope:literal) => {
+        concat!(
+            "EXISTS (
+                 SELECT 1 FROM face_embeddings AS fe
+                 JOIN consent_records AS c ON c.id = fe.consent_record_id
+                 WHERE fe.person_id = p.id AND c.withdrawn_at IS NULL
+                   AND c.consent_scope = ",
+            $scope,
+            " AND (fe.expires_at IS NULL OR fe.expires_at > now()))"
+        )
+    };
+}
+use active_embeddings_sql;
 
 // ---------------------------------------------------------------------------
 // Transaction step
@@ -511,6 +537,8 @@ pub struct VisitorCheckedIn {
     /// Whether `confirm_duplicate` overrode a real duplicate.
     pub duplicate_confirmed: bool,
     pub recorded_by: RecordedBy,
+    /// `None` when the `Visitor` did not opt in with this request.
+    pub biometrics: Option<EnrolledBiometrics>,
 }
 
 /// Outcome of a registration or returning check-in request. Everything but
@@ -569,6 +597,7 @@ async fn commit(
     authority: &GuardAuthority,
     visit: &Visit,
     record: VisitorRecord,
+    biometrics: Option<EnrolledBiometrics>,
 ) -> Result<VisitorCheckIn, AppError> {
     let ScanOutcome::CheckedIn {
         session,
@@ -642,6 +671,7 @@ async fn commit(
             username: authority.username.clone(),
             reauth_method: authority.reauth_method,
         },
+        biometrics,
     })))
 }
 

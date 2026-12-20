@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::{ContactNumber, contact_key_sql, required_text};
+use super::{ContactNumber, active_embeddings_sql, contact_key_sql, required_text};
 use crate::app::AppState;
 use crate::attendance::manual_checkin::GuardAuthority;
 use crate::attendance::manual_lookup::{MAX_MATCHES, MAX_QUERY_CHARS, name_words};
@@ -53,8 +53,9 @@ pub struct VisitorMatch {
     pub contact_last_four: Option<String>,
     /// The adult/minor check from walk-in registration, if there was one.
     pub is_minor: Option<bool>,
-    /// Whether a face scan can match them now. `false` prompts for opt-in
-    /// biometrics (FR-4 D4).
+    /// Whether a face scan can match them now. Offer opt-in biometrics
+    /// ([`super::enroll_biometrics`]) only when it is `false`, for example
+    /// after the retention purge (FR-4 D4).
     pub has_active_biometrics: bool,
     /// Set when they still have an open visit. Checking in again marks it as
     /// a missed checkout.
@@ -94,13 +95,9 @@ pub async fn search(conn: &mut PgConnection, query: &str) -> Result<VisitorMatch
     }
     let rows: Vec<Row> = sqlx::query_as(concat!(
         "SELECT p.id, n.full_name, p.contact_info, p.is_minor,
-                EXISTS (
-                    SELECT 1 FROM face_embeddings AS fe
-                    JOIN consent_records AS c ON c.id = fe.consent_record_id
-                    WHERE fe.person_id = p.id AND c.withdrawn_at IS NULL
-                      AND c.consent_scope = $1
-                      AND (fe.expires_at IS NULL OR fe.expires_at > now())
-                ) AS has_active_biometrics,
+                ",
+        active_embeddings_sql!("$1"),
+        " AS has_active_biometrics,
                 (SELECT a.time_in FROM attendance_records AS a
                  WHERE a.person_id = p.id AND a.status = 'open') AS checked_in_since
          FROM people AS p
