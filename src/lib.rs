@@ -15,6 +15,7 @@ pub mod kiosks;
 pub mod realtime;
 pub mod recognition;
 pub mod scan_events;
+pub mod scheduler;
 pub mod settings;
 pub mod sync_exceptions;
 pub mod visitors;
