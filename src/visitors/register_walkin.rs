@@ -1,5 +1,5 @@
-//! New walk-in `Visitor` registration and first check-in, without biometrics
-//! (FR-006, FR-012, FR-4 D1, D2).
+//! New walk-in `Visitor` registration and first check-in, with opt-in
+//! biometrics (FR-006, FR-011, FR-012, FR-4 D1, D2).
 //!
 //! `POST /api/kiosks/current/visitors/register`:
 //!
@@ -10,13 +10,15 @@
 //!   "is_minor": false, "sex": "female | male, optional",
 //!   "visit_purpose": "Enrollment inquiry", "visit_host": "Registrar office",
 //!   "pass_no": "V-014",
+//!   "biometrics": null,
 //!   "username": "optional", "password": "or pin, when Unattended", "pin": "6 digits"
 //! }
 //! ```
 //!
-//! See [`super`] for the response and refusals. The `Person`, the `PASS_NO`,
-//! the `Attendance Record`, and the `Audit Log` entry commit together or not
-//! at all. No `Consent Record` or embedding is written.
+//! See [`super`] for the response and refusals, and [`enroll_biometrics`] for
+//! `biometrics`. The `Person`, the `PASS_NO`, the `Attendance Record`, the
+//! `Audit Log` entries, and any `Consent Record` and embeddings commit
+//! together or not at all.
 
 use std::fmt;
 
@@ -27,6 +29,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+use super::enroll_biometrics::{
+    self, BiometricOptIn, BiometricOptInInput, Enrollment, VisitorError,
+};
 use super::{
     CONTACT_LOCK_NAMESPACE, ContactNumber, INVALID_CONTACT_MESSAGE, Visit, VisitInput,
     VisitorCheckIn, VisitorEntry, VisitorEntryError, VisitorRecord, commit, contact_key_sql,
@@ -187,21 +192,28 @@ pub struct RegisterRequest {
     pub visitor: NewVisitorInput,
     #[serde(flatten)]
     pub visit: VisitInput,
+    /// Set only when the `Visitor` opted in.
+    #[serde(default)]
+    pub biometrics: Option<BiometricOptInInput>,
     #[serde(flatten)]
     pub reauth: ReauthRequest,
 }
 
 pub(super) fn routes() -> Router<AppState> {
-    Router::new().route(REGISTER_PATH, post(register_handler))
+    Router::new().route(
+        REGISTER_PATH,
+        post(register_handler).layer(enroll_biometrics::body_limit()),
+    )
 }
 
 async fn register_handler(
     State(state): State<AppState>,
     session: AuthSession,
     Json(body): Json<RegisterRequest>,
-) -> Result<VisitorCheckIn, AppError> {
+) -> Result<VisitorCheckIn, VisitorError> {
     let visitor = NewVisitor::new(&body.visitor)?;
     let visit = Visit::new(&body.visit)?;
+    let opt_in = body.biometrics.map(BiometricOptIn::new).transpose()?;
     let authority = GuardAuthority::authorize(
         &state.pool,
         &session,
@@ -209,14 +221,28 @@ async fn register_handler(
         &body.reauth,
     )
     .await?;
+    // Face inference finishes before the transaction takes any lock.
+    let enrollment = match opt_in {
+        Some(BiometricOptIn { consent, photos }) => {
+            let grant = consent.grant_new(&state.pool, visitor.is_minor).await?;
+            let embeddings = enroll_biometrics::encode_photos(&state, photos).await?;
+            Some(Enrollment { grant, embeddings })
+        }
+        None => None,
+    };
     let mut tx = state.pool.begin().await?;
     let mode = authority.lock_kiosk(&mut tx).await?;
     let entry = VisitorEntry::live(&authority, mode, &visit);
     // Returning without a commit drops the transaction, which rolls it back.
-    match register_walkin_in(&mut tx, &visitor, &entry).await {
-        Ok(record) => commit(&state, tx, &authority, &visit, record).await,
-        Err(err) => VisitorCheckIn::refused(err),
-    }
+    let record = match register_walkin_in(&mut tx, &visitor, &entry).await {
+        Ok(record) => record,
+        Err(err) => return Ok(VisitorCheckIn::refused(err)?),
+    };
+    let enrolled = match &enrollment {
+        Some(enrollment) => Some(enrollment.store_in(&mut tx, &record, &entry).await?),
+        None => None,
+    };
+    Ok(commit(&state, tx, &authority, &visit, record, enrolled).await?)
 }
 
 #[cfg(test)]
