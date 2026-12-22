@@ -8,7 +8,9 @@ import { renderApp } from "../../test/renderApp.tsx";
 import { installFakeCamera, uninstallFakeBrowser } from "../kiosk/testing/fakeBrowser.ts";
 import { installFakeScanSocket, server } from "../kiosk-scan/testing/fakeScanSocket.ts";
 import { FAKE_LRN, foundFixture } from "../manual-checkin/testing/fixtures.ts";
-import { createOfflineQueue, type NewQueuedEntry, type QueuedEntry } from "./offlineQueue.ts";
+import { NEW_VISITOR, VISIT, visitorFixture } from "../visitors/testing/fixtures.ts";
+import { contactField, fillVisit, fillVisitor, searchField as visitorSearchField } from "../visitors/testing/visitorForm.ts";
+import { createOfflineQueue, type NewQueuedEntry, type QueuedManualCheckIn } from "./offlineQueue.ts";
 import type { ReplayResult, ReplayStatus } from "./offlineReplayApi.ts";
 import { OFFLINE_TITLE } from "./OfflineBanner.tsx";
 import { createFakeIndexedDb } from "./testing/fakeIndexedDb.ts";
@@ -20,6 +22,7 @@ vi.mock("../kiosk-scan/frameCapture.ts", () => ({
 const REPLAY = "/api/kiosks/current/offline-replay";
 const UNLOCK = "/api/kiosks/current/rail-unlock";
 const LOOKUP = "/api/kiosks/current/manual-check-in/lookup";
+const VISITOR_SEARCH = "/api/kiosks/current/visitors/search";
 const KIOSK = kioskFixture().id;
 const UNREACHABLE: MockHandler = () => {
   throw new TypeError("Failed to fetch");
@@ -27,7 +30,7 @@ const UNREACHABLE: MockHandler = () => {
 
 interface ReplayBody {
   client_sent_at: string;
-  entries: QueuedEntry[];
+  entries: QueuedManualCheckIn[];
 }
 
 /** Answers a replay with one status per identifier value. The default is `synced`. */
@@ -49,7 +52,7 @@ function replayAs(statuses: Record<string, Partial<ReplayResult> & { status: Rep
   };
 }
 
-function entry(value: string, overrides: Partial<NewQueuedEntry> = {}): NewQueuedEntry {
+function entry(value: string, overrides: Partial<QueuedManualCheckIn> = {}): NewQueuedEntry {
   return {
     kind: "manual_check_in",
     kiosk_id: KIOSK,
@@ -362,7 +365,7 @@ describe("Offline Kiosk", () => {
     const { fetchMock, user } = openStation({}, kioskFixture({ lock_mode: "unattended" }));
     await screen.findByText(/Camera on,/);
     await drop();
-    expect(screen.getByText(/Manual Check-In opens without a password or PIN/)).toBeInTheDocument();
+    expect(screen.getByText(/Manual Check-In and Walk-in Visitor open without a password or PIN/)).toBeInTheDocument();
 
     await openDrawer(user, /^Manual Check-In/);
     expect(screen.queryByLabelText("6-digit PIN")).not.toBeInTheDocument();
@@ -371,7 +374,7 @@ describe("Offline Kiosk", () => {
     expect(callsTo(fetchMock, "POST", UNLOCK)).toHaveLength(0);
 
     // Other Guard actions still need the server.
-    await openDrawer(user, /^Walk-in Visitor/);
+    await openDrawer(user, /^Sync Exceptions/);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     // Back online the drawer that skipped the check closes, and the next one asks.
@@ -442,5 +445,134 @@ describe("Offline Kiosk", () => {
     await user.click(await screen.findByRole("button", { name: /^Record/ }));
     expect(await screen.findByText(/couldn't save the entry\. Write it down/)).toBeInTheDocument();
     expect(screen.queryByText(/It is sent when/)).not.toBeInTheDocument();
+  });
+
+  it("fr_010 fr_012 nfr_004 queues a walk-in Visitor without biometrics and replays it in order", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const { fetchMock, user } = openStation({}, kioskFixture({ mode: "check_out" }));
+    await screen.findByText(/Camera on,/);
+    await drop();
+
+    await openDrawer(user, "Walk-in Visitor");
+    expect(screen.queryByLabelText("Visitor name or contact number")).not.toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent(/Offline, so earlier Visitors can't be searched/);
+    await fillVisitor(user);
+    await fillVisit(user, "PASS_NO:V-014");
+    await user.click(screen.getByRole("button", { name: "Save check-in" }));
+    expect(await screen.findByText(/Saved on this Kiosk\. It is sent/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    // Nothing is recorded yet, so there is nothing to undo.
+    expect(screen.queryByRole("button", { name: /^Undo check-in/ })).not.toBeInTheDocument();
+    await openDrawer(user);
+    await queueEntry(user, "STUDENT_NO:2026-00142");
+
+    // The shape of `QueuedEntry` in `src/sync_exceptions/mod.rs`, and nothing
+    // more: no roster, Person ID, photo, consent, or embedding.
+    const walkIn = {
+      kind: "walk_in_visitor",
+      mode: "check_out",
+      ...NEW_VISITOR,
+      ...VISIT,
+      client_entry_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      queued_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
+    };
+    const stored = db.rows();
+    expect(stored).toHaveLength(2);
+    expect(stored[0]).toStrictEqual({ ...walkIn, kiosk_id: KIOSK });
+
+    restore();
+    await reconnect();
+    expect(await screen.findByText("2 saved entries recorded.")).toBeInTheDocument();
+    expect(db.rows()).toEqual([]);
+    const sent = replays(fetchMock).at(-1)?.entries;
+    expect(sent?.[0]).toStrictEqual(walkIn);
+    expect(sent?.map(({ kind }) => kind)).toEqual(["walk_in_visitor", "manual_check_in"]);
+    expect(window.localStorage).toHaveLength(0);
+    expect(setItem).not.toHaveBeenCalled();
+  }, 15_000);
+
+  it("fr_010 fr_012 keeps a half-filled walk-in through a lost connection and back", async () => {
+    const { user } = openStation({
+      [`POST ${VISITOR_SEARCH}`]: { body: { matches: [visitorFixture()], truncated: false } },
+      "POST /api/kiosks/current/visitors/register": UNREACHABLE,
+    });
+    await screen.findByText(/Camera on,/);
+    await ready();
+    await openDrawer(user, "Walk-in Visitor");
+    await user.type(visitorSearchField(), "Cara{Enter}");
+    await user.click(await screen.findByRole("button", { name: /register new Visitor/i }));
+    await fillVisitor(user);
+    await fillVisit(user);
+    routes["GET /health"] = UNREACHABLE;
+    await user.click(screen.getByRole("button", { name: "Check in" }));
+
+    expect(await screen.findByRole("button", { name: "Save check-in" })).toBeInTheDocument();
+    expect(banner()).toBeInTheDocument();
+    expect(contactField()).toHaveValue("09171234567");
+    await user.click(screen.getByRole("button", { name: "Save check-in" }));
+    expect(await screen.findByText(/Saved on this Kiosk\. It is sent/)).toBeInTheDocument();
+    expect(db.rows()).toMatchObject([{ kind: "walk_in_visitor", ...NEW_VISITOR, ...VISIT }]);
+  }, 10_000);
+
+  it("fr_012 goes from a form opened offline to the search once the connection is back", async () => {
+    const { user } = openStation({
+      [`POST ${VISITOR_SEARCH}`]: { body: { matches: [], truncated: false } },
+    });
+    await screen.findByText(/Camera on,/);
+    await drop();
+    await openDrawer(user, "Walk-in Visitor");
+    await fillVisitor(user);
+
+    restore();
+    expect(await screen.findByText(/details you typed are kept/, {}, { timeout: 4_500 })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Given name")).not.toBeInTheDocument();
+    await user.type(visitorSearchField(), "Cara Reyes{Enter}");
+    await user.click(await screen.findByRole("button", { name: "Register new Visitor" }));
+    expect(screen.getByLabelText("Given name")).toHaveValue("Cara");
+    expect(contactField()).toHaveValue("09171234567");
+  }, 10_000);
+
+  it("fr_010 nfr_002 opens the offline walk-in on an Unattended Kiosk, but not without the permission", async () => {
+    const { user, unmount } = openStation({}, kioskFixture({ lock_mode: "unattended" }));
+    await screen.findByText(/Camera on,/);
+    await drop();
+    await openDrawer(user, /^Walk-in Visitor/);
+    expect(screen.queryByLabelText("6-digit PIN")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Given name")).toBeInTheDocument();
+    unmount();
+
+    const session = sessionFor("guard", "kiosk");
+    const permissions = session.permissions.filter((key) => key !== "kiosk.visitor_register");
+    const second = openStation({ "GET /api/auth/me": { body: { ...session, permissions } } });
+    await screen.findByText(/Camera on,/);
+    await drop();
+    await openDrawer(second.user, /^Walk-in Visitor/);
+    expect(screen.getByText(/This Operator can't register Visitors/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Given name")).not.toBeInTheDocument();
+  }, 10_000);
+
+  it("fr_010 nfr_003 names a refused walk-in by its pass only", async () => {
+    await createOfflineQueue(db.factory).add({
+      kind: "walk_in_visitor",
+      kiosk_id: KIOSK,
+      mode: "auto",
+      ...NEW_VISITOR,
+      ...VISIT,
+    });
+    openStation({
+      [`POST ${REPLAY}`]: async (request) => {
+        const { entries } = (await request.json()) as ReplayBody;
+        const results = entries.map(({ client_entry_id }, index) => ({
+          index,
+          client_entry_id,
+          status: "rejected",
+          failure_code: "malformed_entry",
+          message: "The queued entry could not be read.",
+        }));
+        return { body: { received_at: new Date().toISOString(), results } };
+      },
+    });
+    expect(await screen.findByText(/Walk-in Visitor with pass V-014, saved at/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Cara|09171234567/);
   });
 });

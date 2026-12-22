@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createOfflineQueue, type NewQueuedEntry } from "./offlineQueue.ts";
+import { createOfflineQueue, type NewQueuedEntry, type QueuedManualCheckIn } from "./offlineQueue.ts";
 import { createFakeIndexedDb } from "./testing/fakeIndexedDb.ts";
 
 const KIOSK = "10000000-0000-4000-8000-000000000001";
@@ -33,7 +33,7 @@ describe("offlineQueue", () => {
     }
 
     const listed = await queue.list(KIOSK);
-    expect(listed.map((item) => item.identifier_value)).toEqual(["V-2", "V-1", "V-0"]);
+    expect(listed.map((item) => (item as QueuedManualCheckIn).identifier_value)).toEqual(["V-2", "V-1", "V-0"]);
     expect(listed[0]).toEqual({
       ...entry("V-2"),
       client_entry_id: ids[2],

@@ -9,17 +9,21 @@ import {
   useScanUndo,
 } from "../kiosk-scan/index.ts";
 import { ManualCheckInDrawer, onlineManualCheckIn } from "../manual-checkin/index.ts";
+import { Notice } from "../manual-checkin/Notice.tsx";
 import {
+  createOfflineVisitorSource,
   OfflineBanner,
   OfflineManualCheckIn,
   useOfflineSync,
   withConnectionCheck,
+  withVisitorConnectionCheck,
 } from "../offline/index.ts";
 import {
   GuardSyncExceptions,
   usePendingExceptionCount,
   useRefreshSyncExceptions,
 } from "../sync-exceptions/index.ts";
+import { onlineVisitors, VisitorDrawer } from "../visitors/index.ts";
 
 import { CameraErrorOverlay } from "./CameraErrorOverlay.tsx";
 import { CameraPreview } from "./CameraPreview.tsx";
@@ -56,7 +60,8 @@ function StationMessage({ children }: { children: ReactNode }) {
  * overlay, fullscreen loss, the Guard dock, re-authenticated controls, and
  * the biometric scanning stage with its Undo rail (`T28`, FR-004, FR-006),
  * the `Manual Check-In` drawer (`T29`, FR-009), offline mode with its queue
- * and replay (`T30`, FR-010), and Offline Sync Exceptions (`T31`, FR-010).
+ * and replay (`T30`, FR-010), Offline Sync Exceptions (`T31`, FR-010), and the
+ * Walk-in `Visitor` drawer (`T32`, FR-012).
  */
 export function KioskStationPage() {
   const current = useCurrentKiosk();
@@ -72,7 +77,7 @@ export function KioskStationPage() {
     kiosk?.id,
     !offline.offline && can("kiosk.manual_check_in"),
   );
-  const { checkConnection } = offline;
+  const { checkConnection, enqueue } = offline;
   const controls = useStationControls(kiosk, offline);
   const fullscreen = useFullscreenLost(controls.exitingRef);
   const undo = useScanUndo(kiosk?.lock_mode);
@@ -81,6 +86,10 @@ export function KioskStationPage() {
     () => withConnectionCheck(onlineManualCheckIn, checkConnection),
     [checkConnection],
   );
+  const visitorSource =
+    kiosk && controls.drawerOffline
+      ? createOfflineVisitorSource({ kioskId: kiosk.id, mode: kiosk.mode, enqueue })
+      : withVisitorConnectionCheck(onlineVisitors, checkConnection);
 
   if (!kiosk) {
     return current.isError ? (
@@ -198,7 +207,7 @@ export function KioskStationPage() {
         }
         footnote={
           unattended && offline.offline
-            ? "Unattended and offline. Manual Check-In opens without a password or PIN."
+            ? "Unattended and offline. Manual Check-In and Walk-in Visitor open without a password or PIN."
             : unattended
               ? "Unattended. Each Guard action asks for a password or PIN."
               : "Attended. Guard actions open right away."
@@ -217,11 +226,28 @@ export function KioskStationPage() {
                   offline={offline.offline}
                   checkConnection={checkConnection}
                 />
+              ) : controls.openAction === "visitor_register" ? (
+                controls.drawerOffline && !can("kiosk.visitor_register") ? (
+                  // The replay refuses the whole batch when it holds a walk-in
+                  // this Operator may not send, so don't queue one.
+                  <Notice tone="blocked" role="alert">
+                    <p>This Operator can&apos;t register Visitors. Ask an Admin to allow it.</p>
+                  </Notice>
+                ) : (
+                  // No key: the typed details stay when the connection drops or returns.
+                  <VisitorDrawer
+                    credential={controls.actionCredential}
+                    source={visitorSource}
+                    onRecorded={undo.add}
+                    onQueued={controls.markQueued}
+                    onClose={controls.closeAction}
+                  />
+                )
               ) : controls.openAction !== "manual_check_in" ? null : controls.drawerOffline ? (
                 <OfflineManualCheckIn
                   key="offline"
                   kiosk={kiosk}
-                  enqueue={offline.enqueue}
+                  enqueue={enqueue}
                   onQueued={controls.markQueued}
                   onClose={controls.closeAction}
                 />
