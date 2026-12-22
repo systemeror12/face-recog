@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useId } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useId, useRef } from "react";
 
 const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8dadff]";
@@ -94,5 +94,24 @@ export function KioskChoice<T>({
       </div>
       {error && <ErrorText id={errorId}>{error}</ErrorText>}
     </fieldset>
+  );
+}
+
+/**
+ * The heading of a later step. It takes the focus when the step appears, so a
+ * screen reader reads the new step and not the button that went away.
+ */
+export function StepHeading({ focus = true, children }: { focus?: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  const focusOnMount = useRef(focus);
+  useEffect(() => {
+    if (focusOnMount.current) {
+      ref.current?.focus();
+    }
+  }, []);
+  return (
+    <h3 ref={ref} tabIndex={-1} className="text-[15px] font-semibold outline-none">
+      {children}
+    </h3>
   );
 }

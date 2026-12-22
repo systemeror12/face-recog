@@ -1,77 +1,34 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { Kiosk } from "../../lib/kiosks.ts";
-import { kioskFixture, sessionFor } from "../../test/fixtures.ts";
-import { callsTo, mockApi, type MockReply, type MockRoutes } from "../../test/mockApi.ts";
+import { kioskFixture } from "../../test/fixtures.ts";
+import { callsTo } from "../../test/mockApi.ts";
 import { renderApp } from "../../test/renderApp.tsx";
 import { installFakeCamera, uninstallFakeBrowser } from "../kiosk/testing/fakeBrowser.ts";
 import { installFakeScanSocket } from "../kiosk-scan/testing/fakeScanSocket.ts";
-import { duplicateFixture } from "../manual-checkin/testing/fixtures.ts";
 import { NEW_VISITOR, VISIT, visitorCheckedInFixture, visitorFixture } from "./testing/fixtures.ts";
 import { contactField, fillVisit, fillVisitor, searchField } from "./testing/visitorForm.ts";
-
-const SEARCH = "/api/kiosks/current/visitors/search";
-const REGISTER = "/api/kiosks/current/visitors/register";
-const CHECK_IN = "/api/kiosks/current/visitors/check-in";
-const UNLOCK = "/api/kiosks/current/rail-unlock";
-const PERSON = visitorFixture().person_id;
-
-const FOUND: MockReply = { body: { matches: [visitorFixture()], truncated: false } };
-const NOBODY: MockReply = { body: { matches: [], truncated: false } };
-const conflict = (error: string, message: string, extra: object = {}): MockReply => ({
-  status: 409,
-  body: { error, message, ...extra },
-});
-const DUPLICATE = conflict("duplicate_check_in", "Already recorded just now", {
-  recent_duplicate: duplicateFixture(),
-});
-
-/** Answers each call with the next reply, then repeats the last one. */
-function inTurn(first: MockReply, ...rest: MockReply[]) {
-  let next = first;
-  return () => {
-    const reply = next;
-    next = rest.shift() ?? reply;
-    return reply;
-  };
-}
-
-function stationApi(routes: MockRoutes = {}, kiosk: Kiosk = kioskFixture()) {
-  return mockApi({
-    "GET /api/auth/me": { body: { ...sessionFor("guard", "kiosk"), has_pin: true } },
-    "GET /api/kiosks/current": { body: kiosk },
-    [`POST ${SEARCH}`]: FOUND,
-    [`POST ${REGISTER}`]: { body: visitorCheckedInFixture() },
-    [`POST ${CHECK_IN}`]: { body: visitorCheckedInFixture({ person_created: false }) },
-    [`POST ${UNLOCK}`]: { body: {} },
-    ...routes,
-  });
-}
-
-function bodiesOf(fetchMock: ReturnType<typeof mockApi>, path: string) {
-  return callsTo(fetchMock, "POST", path).map(([, init]) => JSON.parse(String(init?.body)));
-}
-
-type User = ReturnType<typeof renderApp>["user"];
-const drawer = () => screen.getByRole("dialog", { name: "Walk-in Visitor" });
-const rail = () => screen.getByRole("complementary", { name: "Recent scans" });
-const checkInButton = () => screen.getByRole("button", { name: "Check in" });
-
-async function openDrawer() {
-  const { user } = renderApp("/kiosk");
-  await user.click(await screen.findByRole("button", { name: "Walk-in Visitor" }));
-  return user;
-}
-const search = (user: User, query: string) => user.type(searchField(), `${query}{Enter}`);
-async function pickReturning(user: User) {
-  await search(user, "Reyes");
-  await user.click(await screen.findByRole("button", { name: /Cara Reyes/ }));
-}
-async function openNewForm(user: User, query = "Cara Reyes") {
-  await search(user, query);
-  await user.click(await screen.findByRole("button", { name: /register new Visitor/i }));
-}
+import {
+  bodiesOf,
+  CHECK_IN,
+  checkInButton,
+  checkInWithoutOptIn,
+  conflict,
+  drawer,
+  DUPLICATE,
+  inTurn,
+  NOBODY,
+  openDrawer,
+  openNewForm,
+  PERSON,
+  pickReturning,
+  rail,
+  REGISTER,
+  search,
+  SEARCH,
+  stationApi,
+  UNLOCK,
+} from "./testing/visitorStation.ts";
 
 describe("VisitorDrawer on the Kiosk station", () => {
   beforeEach(() => {
@@ -139,7 +96,7 @@ describe("VisitorDrawer on the Kiosk station", () => {
     await user.click(screen.getByRole("radio", { name: "Minor, under 18" }));
     await user.click(screen.getByRole("radio", { name: "Female" }));
     await fillVisit(user);
-    await user.click(checkInButton());
+    await checkInWithoutOptIn(user);
 
     expect(await within(drawer()).findByText(/Checked in at/)).toBeInTheDocument();
     // Exactly these fields: no consent, photo, or embedding.
@@ -154,7 +111,7 @@ describe("VisitorDrawer on the Kiosk station", () => {
     const user = await openDrawer();
     await openNewForm(user);
     await user.type(contactField(), "12345");
-    await user.click(checkInButton());
+    await user.click(screen.getByRole("button", { name: "Continue" }));
 
     expect(screen.getByText(/Enter the given name/)).toBeInTheDocument();
     expect(screen.getByText(/Enter a contact number with 7 to 15 digits/)).toBeInTheDocument();
@@ -202,12 +159,12 @@ describe("VisitorDrawer on the Kiosk station", () => {
     await openNewForm(user);
     await fillVisitor(user);
     await fillVisit(user);
-    await user.click(checkInButton());
+    await checkInWithoutOptIn(user);
     expect(await screen.findByRole("alert")).toHaveTextContent("already exists");
 
     await user.click(screen.getByRole("button", { name: "Use the existing Visitor" }));
     expect(await within(drawer()).findByText("Cara Reyes")).toBeInTheDocument();
-    await user.click(checkInButton());
+    await checkInWithoutOptIn(user);
     expect(await within(drawer()).findByText(/Checked in at/)).toBeInTheDocument();
     expect(bodiesOf(fetchMock, SEARCH).at(-1)).toEqual({ query: "09171234567" });
     expect(bodiesOf(fetchMock, CHECK_IN)).toEqual([{ person_id: PERSON, ...VISIT }]);

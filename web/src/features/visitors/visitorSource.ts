@@ -6,12 +6,17 @@ import {
   registerVisitor,
   searchVisitors,
   type VisitDetails,
+  type VisitorBiometrics,
   type VisitorMatch,
   type VisitorMatches,
 } from "./visitorsApi.ts";
 
-/** A checked walk-in, ready to send: a new `Visitor` or a returning one. */
-export type VisitorEntry =
+/**
+ * A checked walk-in, ready to send: a new `Visitor` or a returning one.
+ * `biometrics` is set only after an opt-in (FR-011). The offline source never
+ * reads it.
+ */
+export type VisitorEntry = { biometrics?: VisitorBiometrics } & (
   | { kind: "new"; visitor: NewVisitorDetails; visit: VisitDetails }
   | {
       kind: "returning";
@@ -19,7 +24,8 @@ export type VisitorEntry =
       visit: VisitDetails;
       /** The `Guard` saw the duplicate warning and wants to record anyway. */
       confirmDuplicate: boolean;
-    };
+    }
+);
 
 /** `recorded` is committed and can open an Undo window. `queued` waits for a sync. */
 export type VisitorReceipt = ManualReceipt;
@@ -41,14 +47,16 @@ export interface VisitorSource {
 export const onlineVisitors: VisitorSource = {
   search: searchVisitors,
   async submit(entry, credential) {
+    const optIn = entry.biometrics ? { biometrics: entry.biometrics } : {};
     const confirmation =
       entry.kind === "new"
-        ? await registerVisitor({ ...entry.visitor, ...entry.visit }, credential)
+        ? await registerVisitor({ ...entry.visitor, ...entry.visit, ...optIn }, credential)
         : await checkInVisitor(
             {
               person_id: entry.person.person_id,
               ...entry.visit,
               ...(entry.confirmDuplicate ? { confirm_duplicate: true } : {}),
+              ...optIn,
             },
             credential,
           );

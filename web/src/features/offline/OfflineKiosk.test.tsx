@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Kiosk } from "../../lib/kiosks.ts";
@@ -504,6 +504,7 @@ describe("Offline Kiosk", () => {
     await fillVisitor(user);
     await fillVisit(user);
     routes["GET /health"] = UNREACHABLE;
+    await user.click(screen.getByRole("button", { name: "Continue" }));
     await user.click(screen.getByRole("button", { name: "Check in" }));
 
     expect(await screen.findByRole("button", { name: "Save check-in" })).toBeInTheDocument();
@@ -512,6 +513,47 @@ describe("Offline Kiosk", () => {
     await user.click(screen.getByRole("button", { name: "Save check-in" }));
     expect(await screen.findByText(/Saved on this Kiosk\. It is sent/)).toBeInTheDocument();
     expect(db.rows()).toMatchObject([{ kind: "walk_in_visitor", ...NEW_VISITOR, ...VISIT }]);
+  }, 10_000);
+
+  it("fr_011 fr_012 nfr_004 drops consent and photos from a walk-in that has to be saved offline", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const { fetchMock, user } = openStation({
+      [`POST ${VISITOR_SEARCH}`]: { body: { matches: [], truncated: false } },
+      "POST /api/kiosks/current/visitors/register": UNREACHABLE,
+    });
+    await screen.findByText(/Camera on,/);
+    await ready();
+    await openDrawer(user, "Walk-in Visitor");
+    await user.type(visitorSearchField(), "Cara{Enter}");
+    await user.click(await screen.findByRole("button", { name: /register new Visitor/i }));
+    await fillVisitor(user);
+    await fillVisit(user);
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(screen.getByRole("radio", { name: "Yes, they agree" }));
+    fireEvent.change(screen.getByLabelText("Date of birth"), { target: { value: "1990-05-17" } });
+    await user.click(screen.getByRole("button", { name: "Continue to photos" }));
+    await user.click(await screen.findByRole("button", { name: "Take photo 1" }));
+    await screen.findByRole("img", { name: "Photo 1" });
+    routes["GET /health"] = UNREACHABLE;
+    await user.click(screen.getByRole("button", { name: "Check in" }));
+
+    // The form is back, with no consent or photo step while offline.
+    await user.click(await screen.findByRole("button", { name: "Save check-in" }));
+    expect(await screen.findByText(/Saved on this Kiosk\. It is sent/)).toBeInTheDocument();
+    const [, sent] = callsTo(fetchMock, "POST", "/api/kiosks/current/visitors/register")[0] ?? [];
+    expect(JSON.parse(String(sent?.body)).biometrics.photos).toHaveLength(1);
+    expect(db.rows()).toStrictEqual([
+      {
+        kind: "walk_in_visitor",
+        kiosk_id: KIOSK,
+        mode: "auto",
+        ...NEW_VISITOR,
+        ...VISIT,
+        client_entry_id: expect.any(String),
+        queued_at: expect.any(String),
+      },
+    ]);
+    expect(setItem).not.toHaveBeenCalled();
   }, 10_000);
 
   it("fr_012 goes from a form opened offline to the search once the connection is back", async () => {

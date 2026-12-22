@@ -237,7 +237,7 @@ export function VisitorFormStep({
           </button>
         </Notice>
       )}
-      {problem?.kind === "error" && (
+      {(problem?.kind === "error" || problem?.kind === "already_enrolled") && (
         <Notice tone="blocked" role="alert">
           <p>{problem.message}</p>
         </Notice>

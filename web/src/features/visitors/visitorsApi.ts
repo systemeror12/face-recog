@@ -3,8 +3,8 @@ import type { ReauthCredential } from "../kiosk/kioskApi.ts";
 import type { ScanConfirmation } from "../kiosk-scan/index.ts";
 
 /**
- * Walk-in `Visitor` search, registration, and check-in without biometrics
- * (`src/visitors/`, FR-012, FR-006, NFR-002, FR-4 D1, D2, D4).
+ * Walk-in `Visitor` search, registration, and check-in, with optional opt-in
+ * biometrics (`src/visitors/`, FR-011, FR-012, FR-006, NFR-002, FR-4 D1 to D4).
  */
 
 /** One active returning `Visitor`. The server never sends the full contact number. */
@@ -44,6 +44,22 @@ export interface VisitDetails {
   pass_no: string;
 }
 
+/**
+ * An explicit opt-in, stored together with the check-in or not at all
+ * (FR-011, `src/visitors/enroll_biometrics.rs`). A request without one
+ * enrolls nothing.
+ */
+export interface VisitorBiometrics {
+  consent: true;
+  /** `YYYY-MM-DD`. The server computes the age from it. */
+  date_of_birth: string;
+  /** Both are set for a minor, and `null` for an adult (NFR-003). */
+  guardian_name: string | null;
+  guardian_relationship: string | null;
+  /** 1 to 3 JPEG `data:` URLs, front-facing first. */
+  photos: string[];
+}
+
 /** A recorded `Visitor` check-in. Only the fields the `Kiosk` uses are typed. */
 export interface VisitorCheckedIn extends ScanConfirmation {
   person_id: string;
@@ -68,7 +84,7 @@ export function searchVisitors(
 
 /** Creates the `Visitor` and checks them in, together or not at all. */
 export function registerVisitor(
-  request: NewVisitorDetails & VisitDetails,
+  request: NewVisitorDetails & VisitDetails & { biometrics?: VisitorBiometrics },
   credential: ReauthCredential | null,
 ): Promise<VisitorCheckedIn> {
   return apiFetch<VisitorCheckedIn>("/api/kiosks/current/visitors/register", {
@@ -79,7 +95,11 @@ export function registerVisitor(
 
 /** Checks a returning `Visitor` in. A recent entry answers 409 `duplicate_check_in`. */
 export function checkInVisitor(
-  request: VisitDetails & { person_id: string; confirm_duplicate?: boolean },
+  request: VisitDetails & {
+    person_id: string;
+    confirm_duplicate?: boolean;
+    biometrics?: VisitorBiometrics;
+  },
   credential: ReauthCredential | null,
 ): Promise<VisitorCheckedIn> {
   return apiFetch<VisitorCheckedIn>("/api/kiosks/current/visitors/check-in", {

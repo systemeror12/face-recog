@@ -238,6 +238,7 @@ export function KioskStationPage() {
                   <VisitorDrawer
                     credential={controls.actionCredential}
                     source={visitorSource}
+                    cameraStream={camera.status === "live" ? camera.stream : null}
                     onRecorded={undo.add}
                     onQueued={controls.markQueued}
                     onClose={controls.closeAction}
